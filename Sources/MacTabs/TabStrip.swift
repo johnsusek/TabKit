@@ -223,8 +223,9 @@ public final class TabStrip: NSView {
     row.addSubview(cell)
     cell.titleButton.onPress = { [weak self] in self?.onAction(.select(id)) }
     cell.closeButton.onPress = { [weak self, weak cell] in
-      self?.closeFromButton(id, withPointer: cell?.closeButton.isTrackingMouse == true)
+      self?.requestClose(id, withPointer: cell?.closeButton.isTrackingMouse == true)
     }
+    cell.onMiddleClick = { [weak self] in self?.requestClose(id, withPointer: true) }
     cell.titleButton.onKey = { [weak self] event in self?.handleKey(event, for: id) ?? false }
     cell.titleButton.menuProvider = { [weak self] in self?.menu(for: id) }
     cell.closeButton.menuProvider = cell.titleButton.menuProvider
@@ -238,7 +239,7 @@ public final class TabStrip: NSView {
     return cell
   }
 
-  func closeFromButton(_ id: String, withPointer: Bool) {
+  private func requestClose(_ id: String, withPointer: Bool) {
     if withPointer { heldLayout = rowLayout }
 
     onAction(.close(id))

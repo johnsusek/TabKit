@@ -2,6 +2,8 @@ import AppKit
 
 @MainActor
 final class TabCell: NSView {
+  var onMiddleClick: () -> Void = {}
+
   let titleButton = StripButton()
   let closeButton = StripButton(symbol: "xmark", label: String(localized: "Close Tab", bundle: .module))
   let pinButton = StripButton(symbol: "pin", label: String(localized: "Pin Tab", bundle: .module))
@@ -11,6 +13,7 @@ final class TabCell: NSView {
   private var item: TabItem?
   private var selected = false
   private var isHovered = false
+  private var middleButtonIsDown = false
   private var tracking: NSTrackingArea?
 
   var showsLeadingDivider: Bool {
@@ -110,6 +113,21 @@ final class TabCell: NSView {
   override func menu(for event: NSEvent) -> NSMenu? { titleButton.menuProvider?() }
 
   override func mouseDown(with event: NSEvent) { titleButton.mouseDown(with: event) }
+
+  override func otherMouseDown(with event: NSEvent) {
+    guard event.buttonNumber == Int(CGMouseButton.center.rawValue) else { return super.otherMouseDown(with: event) }
+
+    middleButtonIsDown = bounds.contains(convert(event.locationInWindow, from: nil))
+  }
+
+  override func otherMouseUp(with event: NSEvent) {
+    guard event.buttonNumber == Int(CGMouseButton.center.rawValue) else { return super.otherMouseUp(with: event) }
+
+    let startedHere = middleButtonIsDown
+    middleButtonIsDown = false
+
+    if startedHere, bounds.contains(convert(event.locationInWindow, from: nil)) { onMiddleClick() }
+  }
 
   private func updateAppearance() {
     guard let item else { return }

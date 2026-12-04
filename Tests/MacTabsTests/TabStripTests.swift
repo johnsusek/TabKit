@@ -22,7 +22,7 @@ import Testing
     #expect(strip.accessibilitySelectedChildren()?.count == 1)
   }
 
-  @Test func pointerCloseHoldsEqualWidthsUntilThePointerLeaves() throws {
+  @Test func middleClickClosesTheTabAndHoldsWidthsUntilThePointerLeaves() throws {
     let strip = TabStrip()
     strip.showsNewTab = false
     strip.frame = NSRect(x: 0, y: 0, width: 600, height: TabStrip.height)
@@ -42,8 +42,18 @@ import Testing
     let cells = strip.accessibilityTabs()?.compactMap { ($0 as? NSButton)?.superview } ?? []
     #expect(cells.map { $0.frame.width } == [200, 200, 200])
 
-    strip.closeFromButton("middle", withPointer: true)
+    let title = try #require(strip.accessibilityTabs()?[1] as? NSButton)
+    let inside = NSPoint(x: 300, y: 15)
+    let outside = NSPoint(x: 500, y: 15)
+    let down = try mouseEvent(.otherMouseDown, at: inside)
+    title.otherMouseDown(with: down)
+    title.otherMouseUp(with: try mouseEvent(.otherMouseUp, at: outside))
+    #expect(group.items.map(\.id) == ["first", "middle", "last"])
+
+    title.otherMouseDown(with: down)
+    title.otherMouseUp(with: try mouseEvent(.otherMouseUp, at: inside))
     strip.layoutSubtreeIfNeeded()
+    #expect(group.items.map(\.id) == ["first", "last"])
     let last = try #require(cells.last)
     #expect(last.frame.minX == 200)
     #expect(last.frame.width == 200)
@@ -52,6 +62,13 @@ import Testing
     strip.layoutSubtreeIfNeeded()
     #expect(last.frame.minX == 300)
     #expect(last.frame.width == 300)
+  }
+
+  private func mouseEvent(_ type: NSEvent.EventType, at location: NSPoint) throws -> NSEvent {
+    let event = try #require(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    let cgEvent = try #require(event.cgEvent)
+    cgEvent.setIntegerValueField(.mouseEventButtonNumber, value: Int64(CGMouseButton.center.rawValue))
+    return try #require(NSEvent(cgEvent: cgEvent))
   }
 
   @Test func hoverRevealsControlsWithoutMovingTheTitle() {
