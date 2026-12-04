@@ -12,6 +12,11 @@ final class Demo: NSObject, NSApplicationDelegate {
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     let root = NSView()
+    let header = NSVisualEffectView()
+    header.material = .headerView
+    header.blendingMode = .withinWindow
+    header.state = .followsWindowActiveState
+
     let content = NSLayoutGuide()
     root.addLayoutGuide(content)
     window.title = "MacTabs Demo"
@@ -22,16 +27,23 @@ final class Demo: NSObject, NSApplicationDelegate {
     selection.font = .systemFont(ofSize: 19, weight: .medium)
     selection.lineBreakMode = .byTruncatingMiddle
 
-    for child in [strip, files, selection] {
+    for child in [header, files, selection] {
       child.translatesAutoresizingMaskIntoConstraints = false
       root.addSubview(child)
     }
 
+    strip.translatesAutoresizingMaskIntoConstraints = false
+    header.addSubview(strip)
+
     NSLayoutConstraint.activate([
-      strip.topAnchor.constraint(equalTo: root.topAnchor, constant: 8),
-      strip.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 8),
-      strip.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -8),
-      files.topAnchor.constraint(equalTo: strip.bottomAnchor, constant: 12),
+      header.topAnchor.constraint(equalTo: root.topAnchor),
+      header.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+      header.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+      strip.topAnchor.constraint(equalTo: header.topAnchor, constant: 8),
+      strip.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 8),
+      strip.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -8),
+      strip.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -8),
+      files.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 4),
       files.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
       files.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -12),
       files.widthAnchor.constraint(equalToConstant: 170),

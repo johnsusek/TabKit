@@ -25,7 +25,7 @@ import Testing
   @Test func pointerCloseHoldsEqualWidthsUntilThePointerLeaves() throws {
     let strip = TabStrip()
     strip.showsNewTab = false
-    strip.frame = NSRect(x: 0, y: 0, width: 608, height: TabStrip.height)
+    strip.frame = NSRect(x: 0, y: 0, width: 600, height: TabStrip.height)
     var group = TabGroup()
     group.open(.init(id: "first", title: "One"))
     group.open(.init(id: "middle", title: "A much longer document name"))
@@ -88,6 +88,9 @@ import Testing
     let cells = try #require(strip.accessibilityTabs()?.compactMap { ($0 as? NSButton)?.superview })
     let glass = cells.compactMap { $0.subviews.compactMap { $0 as? NSGlassEffectView }.first }
     #expect(!track.isHidden)
+    #expect(track.fillColor == .systemFill)
+    #expect(track.frame.minX == strip.bounds.minX)
+    #expect(track.frame.height == strip.bounds.height - 2 * TabStrip.trackVerticalInset)
     #expect(glass.map(\.isHidden) == [true, false])
     #expect(glass.last?.style == .regular)
 
@@ -98,6 +101,28 @@ import Testing
     strip.render(TabGroup())
     strip.layoutSubtreeIfNeeded()
     #expect(track.isHidden)
+  }
+
+  @Test func inactiveTabDimsItsTitleAndIconTogether() throws {
+    let cell = TabCell()
+    let item = TabItem(id: "file", title: "File", symbol: "doc", kind: .pinned)
+    let button = cell.titleButton
+
+    cell.apply(item, selected: true, active: true)
+    #expect(button.imageHugsTitle)
+    #expect(button.image?.isTemplate == true)
+    #expect(button.contentTintColor == .labelColor)
+
+    cell.isWindowActive = false
+    let selectedColor = try #require(button.attributedTitle.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor)
+    #expect(selectedColor == .tertiaryLabelColor)
+    #expect(button.contentTintColor == selectedColor)
+
+    cell.apply(item, selected: false, active: false)
+    let unselectedColor = try #require(button.attributedTitle.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor)
+    #expect(unselectedColor == .quaternaryLabelColor)
+    #expect(button.contentTintColor == unselectedColor)
+    #expect(cell.pinButton.contentTintColor == unselectedColor)
   }
 
   @Test func dragCrossesSlotsAtTheMidpointBetweenTabCenters() {
@@ -143,7 +168,7 @@ import Testing
     group.close("preview")
     strip.render(group)
     strip.layoutSubtreeIfNeeded()
-    #expect(scroll.frame.width == strip.frame.width - 8)
+    #expect(scroll.frame.width == strip.frame.width)
     #expect(strip.accessibilityTabs()?.count == 1)
   }
 }

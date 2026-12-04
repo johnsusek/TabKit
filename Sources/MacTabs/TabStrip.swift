@@ -4,6 +4,7 @@ import QuartzCore
 @MainActor
 public final class TabStrip: NSView {
   public static let height: CGFloat = 30
+  static let trackVerticalInset: CGFloat = 1
 
   public var onAction: (TabAction) -> Void = { _ in }
   public var showsNewTab = true { didSet { needsLayout = true } }
@@ -41,7 +42,7 @@ public final class TabStrip: NSView {
 
     track.boxType = .custom
     track.borderWidth = 0
-    track.fillColor = .quaternarySystemFill
+    track.fillColor = .systemFill
     track.isHidden = true
     track.setAccessibilityElement(false)
     addSubview(track)
@@ -109,7 +110,7 @@ public final class TabStrip: NSView {
     super.layout()
 
     let addWidth = showsNewTab ? min(bounds.width, Self.buttonWidth) : 0
-    let available = max(0, bounds.width - addWidth - 8)
+    let available = max(0, bounds.width - addWidth)
     let resized = layoutWidth != available
 
     if resized { heldLayout = nil }
@@ -118,8 +119,8 @@ public final class TabStrip: NSView {
 
     let layout = heldLayout ?? TabRowLayout(availableWidth: available, tabCount: order.count, overflowControlWidth: Self.buttonWidth)
     rowLayout = layout
-    scroll.frame = NSRect(x: 4, y: 0, width: layout.viewportWidth, height: bounds.height)
-    track.frame = scroll.frame.insetBy(dx: 0, dy: 2)
+    scroll.frame = NSRect(x: 0, y: 0, width: layout.viewportWidth, height: bounds.height)
+    track.frame = scroll.frame.insetBy(dx: 0, dy: Self.trackVerticalInset)
     track.cornerRadius = track.frame.height / 2
     track.isHidden = order.isEmpty
     row.frame = NSRect(x: 0, y: 0, width: layout.documentWidth, height: bounds.height)

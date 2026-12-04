@@ -41,6 +41,7 @@ final class TabCell: NSView {
     titleButton.alignment = .center
     titleButton.lineBreakMode = .byTruncatingMiddle
     titleButton.imagePosition = .imageLeading
+    titleButton.imageHugsTitle = true
     for button in [titleButton, closeButton, pinButton] {
       button.onFocusChange = { [weak self] in self?.updateAppearance() }
       addSubview(button)
@@ -61,6 +62,7 @@ final class TabCell: NSView {
       NSImage(systemSymbolName: $0, accessibilityDescription: nil)?
         .withSymbolConfiguration(.init(pointSize: 11, weight: .regular))
     }
+    titleButton.image?.isTemplate = true
 
     let isPinned = item.kind == .pinned
     pinButton.setSymbol(isPinned ? "pin.fill" : "pin", label: isPinned ? String(localized: "Unpin Tab", bundle: .module) : String(localized: "Pin Tab", bundle: .module))
@@ -76,7 +78,7 @@ final class TabCell: NSView {
 
   override func layout() {
     super.layout()
-    selectionGlass.frame = bounds.insetBy(dx: 3, dy: 4)
+    selectionGlass.frame = bounds.insetBy(dx: 2, dy: TabStrip.trackVerticalInset + 2)
     selectionGlass.cornerRadius = selectionGlass.frame.height / 2
     divider.frame = NSRect(x: 0, y: bounds.height / 4, width: 1, height: bounds.height / 2)
     closeButton.frame = NSRect(x: 2, y: 0, width: 22, height: bounds.height)
@@ -118,10 +120,20 @@ final class TabCell: NSView {
       font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)
     }
 
-    let active = selected && isWindowActive
+    let foreground: NSColor
+
+    switch (isWindowActive, selected) {
+    case (true, true): foreground = .labelColor
+    case (true, false): foreground = .secondaryLabelColor
+    case (false, true): foreground = .tertiaryLabelColor
+    case (false, false): foreground = .quaternaryLabelColor
+    }
+
+    titleButton.contentTintColor = foreground
+    pinButton.contentTintColor = isWindowActive ? nil : foreground
     titleButton.attributedTitle = NSAttributedString(
       string: item.title,
-      attributes: [.font: font, .foregroundColor: active ? NSColor.labelColor : NSColor.secondaryLabelColor]
+      attributes: [.font: font, .foregroundColor: foreground]
     )
     let hasFocus = titleButton.hasKeyboardFocus || closeButton.hasKeyboardFocus || pinButton.hasKeyboardFocus
     let showsControls = isWindowActive && (isHovered || hasFocus)
