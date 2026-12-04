@@ -63,7 +63,7 @@ public struct TabGroup: Equatable, Sendable {
 
     let removed = items.remove(at: index)
 
-    if selection == id { selection = items.isEmpty ? nil : items[min(index, items.count - 1)].id }
+    if selection == id { selection = items.isEmpty ? nil : items[max(0, index - 1)].id }
 
     return removed
   }

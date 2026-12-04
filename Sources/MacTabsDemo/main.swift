@@ -3,45 +3,61 @@ import MacTabs
 
 @MainActor
 final class Demo: NSObject, NSApplicationDelegate {
-  private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 350), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+  private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 370), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
   private let strip = TabStrip()
+  private let files = DemoFiles()
   private let selection = NSTextField(labelWithString: "")
   private var tabs = TabGroup()
   private var count = 0
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     let root = NSView()
-    let files = NSStackView(views: ["main.swift", "TabGroup.swift", "TabStrip.swift"].map { filename in
-      let button = NSButton(title: filename, target: self, action: #selector(preview(_:)))
-      button.bezelStyle = .rounded
-      return button
-    })
-    let keep = NSButton(title: "Keep Open", target: self, action: #selector(keepSelected))
+    let content = NSLayoutGuide()
+    root.addLayoutGuide(content)
     window.title = "MacTabs Demo"
     window.contentView = root
-    window.contentMinSize = NSSize(width: 300, height: 200)
+    window.contentMinSize = NSSize(width: 330, height: 224)
     strip.onAction = { [weak self] in self?.perform($0) }
+    files.onOpen = { [weak self] name, preview in self?.openFile(name, preview: preview) }
+    selection.font = .systemFont(ofSize: 19, weight: .medium)
+    selection.lineBreakMode = .byTruncatingMiddle
 
-    for child in [strip, files, selection, keep] {
+    for child in [strip, files, selection] {
       child.translatesAutoresizingMaskIntoConstraints = false
       root.addSubview(child)
     }
 
     NSLayoutConstraint.activate([
-      strip.topAnchor.constraint(equalTo: root.topAnchor),
-      strip.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-      strip.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-      files.topAnchor.constraint(equalTo: strip.bottomAnchor, constant: 20),
-      files.centerXAnchor.constraint(equalTo: root.centerXAnchor),
-      selection.centerXAnchor.constraint(equalTo: root.centerXAnchor),
-      selection.centerYAnchor.constraint(equalTo: root.centerYAnchor),
-      keep.topAnchor.constraint(equalTo: selection.bottomAnchor, constant: 12),
-      keep.centerXAnchor.constraint(equalTo: root.centerXAnchor)
+      strip.topAnchor.constraint(equalTo: root.topAnchor, constant: 8),
+      strip.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 8),
+      strip.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -8),
+      files.topAnchor.constraint(equalTo: strip.bottomAnchor, constant: 12),
+      files.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
+      files.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -12),
+      files.widthAnchor.constraint(equalToConstant: 170),
+      content.leadingAnchor.constraint(equalTo: files.trailingAnchor, constant: 12),
+      content.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -12),
+      content.topAnchor.constraint(equalTo: files.topAnchor),
+      content.bottomAnchor.constraint(equalTo: files.bottomAnchor),
+      selection.centerYAnchor.constraint(equalTo: content.centerYAnchor),
+      selection.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+      selection.widthAnchor.constraint(lessThanOrEqualTo: content.widthAnchor)
     ])
 
-    for _ in 0..<6 { addTab() }
+    let examples = [
+      TabItem(id: "overview", title: "Overview", symbol: "square.grid.2x2"),
+      TabItem(id: "sessions", title: "Sessions", symbol: "bubble.left.and.bubble.right"),
+      TabItem(id: "app", title: "AppDelegate.swift", symbol: "swift"),
+      TabItem(id: "viewer", title: "Viewer.swift", symbol: "swift"),
+      TabItem(id: "notes", title: "Notes.md", symbol: "doc.text"),
+      TabItem(id: "build", title: "Build Log", symbol: "terminal")
+    ]
 
+    for example in examples { tabs.open(example, selecting: false) }
+
+    tabs.select("viewer")
     render()
+    installMenu()
     window.center()
     window.makeKeyAndOrderFront(nil)
     NSApp.activate()
@@ -49,23 +65,24 @@ final class Demo: NSObject, NSApplicationDelegate {
 
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
-  @objc private func preview(_ sender: NSButton) {
-    tabs.open(.init(id: sender.title, title: sender.title, symbol: "doc", kind: .preview))
+  private func openFile(_ name: String, preview: Bool) {
+    tabs.open(.init(id: name, title: name, symbol: "doc", kind: preview ? .preview : .regular))
     render()
   }
 
-  @objc private func keepSelected() {
-    if let id = tabs.selection { perform(.promote(id)) }
-  }
+  @objc private func newTab() { perform(.newTab) }
 
-  private func addTab() {
-    count += 1
-    tabs.open(.init(id: "tab-\(count)", title: "Tab \(count)", symbol: "doc.text"))
+  @objc private func closeTab() {
+    guard let id = tabs.selection else { return window.performClose(nil) }
+
+    perform(.close(id))
   }
 
   private func perform(_ action: TabAction) {
     switch action {
-    case .newTab: addTab()
+    case .newTab:
+      count += 1
+      tabs.open(.init(id: "tab-\(count)", title: "Untitled \(count)", symbol: "doc.text"))
     case .select(let id): tabs.select(id)
     case .close(let id): tabs.close(id)
     case .closeOthers(let id): tabs.closeOthers(keeping: id)
@@ -80,6 +97,20 @@ final class Demo: NSObject, NSApplicationDelegate {
   private func render() {
     strip.render(tabs)
     selection.stringValue = tabs.selected?.title ?? "No Tab Selected"
+  }
+
+  private func installMenu() {
+    let main = NSMenu()
+    let app = NSMenuItem()
+    let file = NSMenuItem()
+    app.submenu = NSMenu(title: "MacTabs Demo")
+    file.submenu = NSMenu(title: "File")
+    app.submenu?.addItem(withTitle: "Quit MacTabs Demo", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    file.submenu?.addItem(withTitle: "New Tab", action: #selector(newTab), keyEquivalent: "t").target = self
+    file.submenu?.addItem(withTitle: "Close Tab", action: #selector(closeTab), keyEquivalent: "w").target = self
+    main.addItem(app)
+    main.addItem(file)
+    NSApp.mainMenu = main
   }
 }
 

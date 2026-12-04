@@ -11,6 +11,12 @@ final class TabCell: NSView {
   private var isHovered = false
   private var tracking: NSTrackingArea?
 
+  var showsLeadingDivider = false {
+    didSet {
+      if oldValue != showsLeadingDivider { needsDisplay = true }
+    }
+  }
+
   var isWindowActive = false {
     didSet {
       if oldValue != isWindowActive { updateAppearance() }
@@ -20,21 +26,17 @@ final class TabCell: NSView {
   init() {
     super.init(frame: .zero)
     titleButton.setAccessibilityRole(.radioButton)
-    titleButton.alignment = .left
+    titleButton.alignment = .center
     titleButton.lineBreakMode = .byTruncatingMiddle
     titleButton.imagePosition = .imageLeading
-    addSubview(titleButton)
-    addSubview(closeButton)
-    addSubview(pinButton)
+    for button in [titleButton, closeButton, pinButton] {
+      button.onFocusChange = { [weak self] in self?.updateAppearance() }
+      addSubview(button)
+    }
   }
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError() }
-
-  override var intrinsicContentSize: NSSize {
-    let width = min(220, max(100, titleButton.intrinsicContentSize.width + 50))
-    return NSSize(width: width, height: TabStrip.height)
-  }
 
   func apply(_ item: TabItem, selected: Bool, active: Bool) {
     self.item = item
@@ -58,7 +60,6 @@ final class TabCell: NSView {
     }
 
     updateAppearance()
-    invalidateIntrinsicContentSize()
   }
 
   override func layout() {
@@ -78,13 +79,14 @@ final class TabCell: NSView {
     self.tracking = tracking
   }
 
-  override func mouseEntered(with event: NSEvent) {
-    isHovered = true
-    updateAppearance()
-  }
+  override func mouseEntered(with event: NSEvent) { updateHover(true) }
 
-  override func mouseExited(with event: NSEvent) {
-    isHovered = false
+  override func mouseExited(with event: NSEvent) { updateHover(false) }
+
+  func updateHover(_ hovered: Bool) {
+    guard isHovered != hovered else { return }
+
+    isHovered = hovered
     updateAppearance()
   }
 
@@ -93,21 +95,29 @@ final class TabCell: NSView {
   override func mouseDown(with event: NSEvent) { titleButton.mouseDown(with: event) }
 
   override func draw(_ dirtyRect: NSRect) {
+    if showsLeadingDivider {
+      NSColor.separatorColor.setFill()
+      NSRect(x: 0, y: 8, width: 1 / (window?.backingScaleFactor ?? 1), height: bounds.height - 16).fill()
+    }
+
     guard selected || isHovered && isWindowActive else { return }
 
-    (selected ? NSColor.secondarySystemFill : NSColor.tertiarySystemFill).setFill()
-    bounds.insetBy(dx: 0, dy: 2).fill()
+    let inset = bounds.insetBy(dx: 3, dy: 4)
+    let radius = inset.height / 2
+    let shape = NSBezierPath(roundedRect: inset, xRadius: radius, yRadius: radius)
+    (selected ? NSColor.controlBackgroundColor : NSColor.tertiarySystemFill).setFill()
+    shape.fill()
 
-    if selected {
-      (isWindowActive ? NSColor.controlAccentColor : NSColor.separatorColor).setFill()
-      NSRect(x: 3, y: 1, width: bounds.width - 6, height: 2).fill()
+    if selected && isWindowActive {
+      NSColor.controlAccentColor.withAlphaComponent(0.13).setFill()
+      shape.fill()
     }
   }
 
   private func updateAppearance() {
     guard let item else { return }
 
-    var font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+    var font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: selected && isWindowActive ? .medium : .regular)
 
     if item.kind == .preview {
       font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)
@@ -118,7 +128,8 @@ final class TabCell: NSView {
       string: item.title,
       attributes: [.font: font, .foregroundColor: active ? NSColor.labelColor : NSColor.secondaryLabelColor]
     )
-    let showsControls = isHovered && isWindowActive || selected && isWindowActive
+    let hasFocus = titleButton.hasKeyboardFocus || closeButton.hasKeyboardFocus || pinButton.hasKeyboardFocus
+    let showsControls = isWindowActive && (isHovered || hasFocus)
     closeButton.isHidden = !showsControls
     pinButton.isHidden = !showsControls && item.kind != .pinned
     needsDisplay = true
@@ -128,7 +139,10 @@ final class TabCell: NSView {
 @MainActor
 final class StripButton: NSButton {
   var onPress: () -> Void = {}
-  var onDrag: ((NSEvent) -> Void)?
+  var onDrag: ((NSEvent, NSPoint) -> Void)?
+  var onFocusChange: () -> Void = {}
+  private(set) var hasKeyboardFocus = false
+  private(set) var isTrackingMouse = false
   var onKey: ((NSEvent) -> Bool)?
   var menuProvider: (() -> NSMenu?)?
 
@@ -156,6 +170,22 @@ final class StripButton: NSButton {
 
   @objc private func pressed() { onPress() }
 
+  override func becomeFirstResponder() -> Bool {
+    guard super.becomeFirstResponder() else { return false }
+
+    hasKeyboardFocus = true
+    onFocusChange()
+    return true
+  }
+
+  override func resignFirstResponder() -> Bool {
+    guard super.resignFirstResponder() else { return false }
+
+    hasKeyboardFocus = false
+    onFocusChange()
+    return true
+  }
+
   override func keyDown(with event: NSEvent) {
     if onKey?(event) == true { return }
 
@@ -165,6 +195,9 @@ final class StripButton: NSButton {
   override func menu(for event: NSEvent) -> NSMenu? { menuProvider?() ?? super.menu(for: event) }
 
   override func mouseDown(with event: NSEvent) {
+    isTrackingMouse = true
+    defer { isTrackingMouse = false }
+
     guard let onDrag, let window else { return super.mouseDown(with: event) }
 
     let start = event.locationInWindow
@@ -180,7 +213,7 @@ final class StripButton: NSButton {
       }
 
       if abs(point.x - start.x) >= 4 || abs(point.y - start.y) >= 4 {
-        onDrag(next)
+        onDrag(next, start)
         return
       }
     }

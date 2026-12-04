@@ -1,5 +1,5 @@
 import AppKit
-import MacTabs
+@testable import MacTabs
 import Testing
 
 @MainActor
@@ -15,11 +15,73 @@ import Testing
     strip.layoutSubtreeIfNeeded()
 
     let scroll = try #require(strip.subviews.compactMap { $0 as? NSScrollView }.first)
-    let row = try #require(scroll.documentView as? NSStackView)
-    let selected = try #require(row.arrangedSubviews.last)
-    #expect(scroll.documentVisibleRect.intersects(selected.frame))
+    let selected = try #require(strip.accessibilityTabs()?.last as? NSButton)
+    let cell = try #require(selected.superview)
+    #expect(scroll.documentVisibleRect.intersects(cell.frame))
     #expect(scroll.documentVisibleRect.minX > 0)
     #expect(strip.accessibilitySelectedChildren()?.count == 1)
+  }
+
+  @Test func pointerCloseHoldsEqualWidthsUntilThePointerLeaves() throws {
+    let strip = TabStrip()
+    strip.showsNewTab = false
+    strip.frame = NSRect(x: 0, y: 0, width: 608, height: TabStrip.height)
+    var group = TabGroup()
+    group.open(.init(id: "first", title: "One"))
+    group.open(.init(id: "middle", title: "A much longer document name"))
+    group.open(.init(id: "last", title: "Three"))
+    strip.onAction = { [weak strip] action in
+      guard case .close(let id) = action else { return }
+
+      group.close(id)
+      strip?.render(group)
+    }
+
+    strip.render(group)
+    strip.layoutSubtreeIfNeeded()
+    let cells = strip.accessibilityTabs()?.compactMap { ($0 as? NSButton)?.superview } ?? []
+    #expect(cells.map { $0.frame.width } == [200, 200, 200])
+
+    strip.closeFromButton("middle", withPointer: true)
+    strip.layoutSubtreeIfNeeded()
+    let last = try #require(cells.last)
+    #expect(last.frame.minX == 200)
+    #expect(last.frame.width == 200)
+
+    strip.releaseWidths()
+    strip.layoutSubtreeIfNeeded()
+    #expect(last.frame.minX == 300)
+    #expect(last.frame.width == 300)
+  }
+
+  @Test func hoverRevealsControlsWithoutMovingTheTitle() {
+    let cell = TabCell()
+    cell.frame = NSRect(x: 0, y: 0, width: 180, height: TabStrip.height)
+    cell.apply(.init(id: "file", title: "File"), selected: true, active: true)
+    cell.layoutSubtreeIfNeeded()
+    let titleFrame = cell.titleButton.frame
+    #expect(cell.closeButton.isHidden)
+    #expect(cell.pinButton.isHidden)
+
+    cell.updateHover(true)
+    cell.layoutSubtreeIfNeeded()
+    #expect(!cell.closeButton.isHidden)
+    #expect(!cell.pinButton.isHidden)
+    #expect(cell.titleButton.frame == titleFrame)
+
+    cell.apply(.init(id: "file", title: "File", kind: .pinned), selected: true, active: true)
+    cell.updateHover(false)
+    #expect(cell.closeButton.isHidden)
+    #expect(!cell.pinButton.isHidden)
+  }
+
+  @Test func dragCrossesSlotsAtTheMidpointBetweenTabCenters() {
+    let layout = TabRowLayout(availableWidth: 600, tabCount: 3, overflowControlWidth: 28)
+    #expect(layout.index(at: -10, count: 3) == 0)
+    #expect(layout.index(at: 199, count: 3) == 0)
+    #expect(layout.index(at: 201, count: 3) == 1)
+    #expect(layout.index(at: 401, count: 3) == 2)
+    #expect(layout.index(at: 700, count: 3) == 2)
   }
 
   @Test func previewTitleBecomesUprightAfterPromotion() throws {
@@ -56,7 +118,7 @@ import Testing
     group.close("preview")
     strip.render(group)
     strip.layoutSubtreeIfNeeded()
-    #expect(scroll.frame.width == strip.frame.width)
+    #expect(scroll.frame.width == strip.frame.width - 8)
     #expect(strip.accessibilityTabs()?.count == 1)
   }
 }

@@ -36,17 +36,17 @@ import Testing
     #expect(group.items.map(\.kind) == [.regular, .preview])
   }
 
-  @Test func closeSelectsNextThenPreviousAndClearsWhenEmpty() {
+  @Test func closeSelectsPreviousOrNextAtTheLeadingEdge() {
     var group = TabGroup()
     group.open(.init(id: "first", title: "First"))
     group.open(.init(id: "middle", title: "Middle"))
     group.open(.init(id: "last", title: "Last"))
     group.select("middle")
     group.close("middle")
-    #expect(group.selection == "last")
-    group.close("last")
     #expect(group.selection == "first")
     group.close("first")
+    #expect(group.selection == "last")
+    group.close("last")
     #expect(group.selection == nil)
   }
 

@@ -12,7 +12,7 @@ Add this repository as a Swift package and link the `MacTabs` product to your ta
 
 ## Demo
 
-Run `swift run MacTabsDemo`. Click a filename to try the preview tab. Click Keep Open before picking another file to keep both tabs.
+Run `swift run MacTabsDemo`. Single-click a filename for a preview, or double-click to keep it open. With six tabs open, close a middle tab or drag one across the row.
 
 ## Tests
 

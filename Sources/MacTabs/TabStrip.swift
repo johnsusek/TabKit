@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 
 @MainActor
 public final class TabStrip: NSView {
@@ -11,15 +12,25 @@ public final class TabStrip: NSView {
   private static let buttonWidth: CGFloat = 28
 
   private let scroll = NSScrollView()
-  private let row = NSStackView()
+  private let row = NSView()
   private let overflow = StripButton(symbol: "chevron.down", label: String(localized: "Show All Tabs", bundle: .module))
   private let add = StripButton(symbol: "plus", label: String(localized: "New Tab", bundle: .module))
   private var cells: [String: TabCell] = [:]
   private var group = TabGroup()
   private var order: [String] = []
   private var selectionToReveal: String?
-  private var draggingID: String?
-  private var insertionX: CGFloat?
+  private var rowLayout: TabRowLayout?
+  private var heldLayout: TabRowLayout?
+  private var layoutWidth: CGFloat?
+  private var animateLayout = false
+  private var tracking: NSTrackingArea?
+  private var drag: Reorder?
+
+  private struct Reorder {
+    let id: String
+    let grabOffset: CGFloat
+    var index: Int
+  }
 
   public init() {
     super.init(frame: .zero)
@@ -33,10 +44,7 @@ public final class TabStrip: NSView {
     scroll.documentView = row
     addSubview(scroll)
 
-    row.orientation = .horizontal
-    row.alignment = .centerY
-    row.spacing = 1
-    row.detachesHiddenViews = false
+    row.wantsLayer = true
 
     addSubview(overflow)
     addSubview(add)
@@ -61,24 +69,21 @@ public final class TabStrip: NSView {
     for removed in Set(order).subtracting(newOrder) {
       guard let cell = cells.removeValue(forKey: removed) else { continue }
 
-      row.removeArrangedSubview(cell)
       cell.removeFromSuperview()
     }
 
-    for (index, item) in group.items.enumerated() {
+    for item in group.items {
       let cell = cells[item.id] ?? makeCell(item.id)
       cell.apply(item, selected: group.selection == item.id, active: window?.isKeyWindow == true)
-
-      if row.arrangedSubviews.indices.contains(index), row.arrangedSubviews[index] === cell { continue }
-
-      if cell.superview === row { row.removeArrangedSubview(cell) }
-
-      row.insertArrangedSubview(cell, at: index)
     }
 
+    if newOrder.count > order.count { heldLayout = nil }
+    if newOrder != order { animateLayout = !order.isEmpty }
+
     order = newOrder
+
     if selectionChanged {
-      selectionToReveal = group.selection
+      if heldLayout == nil { selectionToReveal = group.selection }
 
       if hadFocus, let id = group.selection { window?.makeFirstResponder(cells[id]?.titleButton) }
     }
@@ -95,21 +100,59 @@ public final class TabStrip: NSView {
   public override func layout() {
     super.layout()
 
-    let documentWidth = row.fittingSize.width.rounded(.up)
-    let addWidth = showsNewTab ? Self.buttonWidth : 0
-    let needsOverflow = documentWidth > bounds.width - addWidth
-    let overflowWidth = needsOverflow ? Self.buttonWidth : 0
-    let viewport = max(0, bounds.width - addWidth - overflowWidth)
-    scroll.frame = NSRect(x: 0, y: 0, width: viewport, height: bounds.height)
-    row.frame = NSRect(x: 0, y: 0, width: documentWidth, height: bounds.height)
-    add.frame = NSRect(x: viewport + overflowWidth, y: 0, width: addWidth, height: bounds.height)
-    overflow.frame = NSRect(x: viewport, y: 0, width: overflowWidth, height: bounds.height)
-    add.isHidden = !showsNewTab
-    overflow.isHidden = !needsOverflow
+    let addWidth = showsNewTab ? min(bounds.width, Self.buttonWidth) : 0
+    let available = max(0, bounds.width - addWidth - 8)
+    let resized = layoutWidth != available
 
-    if let id = selectionToReveal, let cell = cells[id], viewport > 0 {
-      row.layoutSubtreeIfNeeded()
-      row.scrollToVisible(cell.frame)
+    if resized { heldLayout = nil }
+
+    layoutWidth = available
+
+    let layout = heldLayout ?? TabRowLayout(availableWidth: available, tabCount: order.count, overflowControlWidth: Self.buttonWidth)
+    rowLayout = layout
+    scroll.frame = NSRect(x: 4, y: 0, width: layout.viewportWidth, height: bounds.height)
+    row.frame = NSRect(x: 0, y: 0, width: layout.documentWidth, height: bounds.height)
+    overflow.frame = NSRect(x: scroll.frame.maxX, y: 0, width: layout.overflowWidth, height: bounds.height)
+    add.frame = NSRect(x: overflow.frame.maxX, y: 0, width: addWidth, height: bounds.height)
+    add.isHidden = !showsNewTab
+    overflow.isHidden = layout.overflowWidth == 0
+
+    var displayed = order
+
+    if let drag, let index = displayed.firstIndex(of: drag.id) {
+      displayed.remove(at: index)
+      displayed.insert(drag.id, at: min(drag.index, displayed.count))
+    }
+
+    let animates = animateLayout && !resized && window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    animateLayout = false
+    let pointer = window?.mouseLocationOutsideOfEventStream
+    let stripPoint = pointer.map { convert($0, from: nil) }
+    let rowPoint = pointer.map { row.convert($0, from: nil) }
+
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = animates ? 0.16 : 0
+      context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+
+      for (index, id) in displayed.enumerated() {
+        guard let cell = cells[id] else { continue }
+
+        let previous = index > 0 ? displayed[index - 1] : nil
+        cell.showsLeadingDivider = previous != nil && id != group.selection && previous != group.selection && id != drag?.id && previous != drag?.id
+        let frame = layout.frame(at: index, height: bounds.height)
+
+        if let stripPoint, let rowPoint { cell.updateHover(scroll.frame.contains(stripPoint) && frame.contains(rowPoint)) }
+
+        guard cell.frame != frame else { continue }
+
+        if animates && !cell.frame.isEmpty { cell.animator().frame = frame } else { cell.frame = frame }
+      }
+    }
+
+    let reveal = selectionToReveal ?? (resized ? group.selection : nil)
+
+    if let reveal, let index = displayed.firstIndex(of: reveal), layout.viewportWidth > 0 {
+      row.scrollToVisible(layout.frame(at: index, height: bounds.height))
       selectionToReveal = nil
     }
 
@@ -117,13 +160,32 @@ public final class TabStrip: NSView {
   }
 
   public override func draw(_ dirtyRect: NSRect) {
-    NSColor.separatorColor.setFill()
-    NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill()
+    guard !order.isEmpty, scroll.frame.width > 0 else { return }
 
-    if let insertionX {
-      NSColor.controlAccentColor.setFill()
-      NSRect(x: insertionX - 1, y: 3, width: 2, height: bounds.height - 6).fill()
-    }
+    let track = scroll.frame.insetBy(dx: 0, dy: 2)
+    NSColor.quaternarySystemFill.setFill()
+    NSBezierPath(roundedRect: track, xRadius: track.height / 2, yRadius: track.height / 2).fill()
+  }
+
+  public override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+
+    if let tracking { removeTrackingArea(tracking) }
+
+    let tracking = NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeInKeyWindow, .mouseEnteredAndExited], owner: self)
+    addTrackingArea(tracking)
+    self.tracking = tracking
+  }
+
+  public override func mouseExited(with event: NSEvent) { releaseWidths() }
+
+  func releaseWidths() {
+    guard heldLayout != nil else { return }
+
+    heldLayout = nil
+    animateLayout = true
+    selectionToReveal = group.selection
+    needsLayout = true
   }
 
   public override func viewWillMove(toWindow newWindow: NSWindow?) {
@@ -146,25 +208,38 @@ public final class TabStrip: NSView {
   }
 
   @objc private func updateActivity() {
-    for cell in cells.values { cell.isWindowActive = window?.isKeyWindow == true }
+    let active = window?.isKeyWindow == true
+
+    if !active { releaseWidths() }
+
+    for cell in cells.values { cell.isWindowActive = active }
   }
 
   private func makeCell(_ id: String) -> TabCell {
     let cell = TabCell()
     cells[id] = cell
+    row.addSubview(cell)
     cell.titleButton.onPress = { [weak self] in self?.onAction(.select(id)) }
-    cell.closeButton.onPress = { [weak self] in self?.onAction(.close(id)) }
+    cell.closeButton.onPress = { [weak self, weak cell] in
+      self?.closeFromButton(id, withPointer: cell?.closeButton.isTrackingMouse == true)
+    }
     cell.titleButton.onKey = { [weak self] event in self?.handleKey(event, for: id) ?? false }
     cell.titleButton.menuProvider = { [weak self] in self?.menu(for: id) }
     cell.closeButton.menuProvider = cell.titleButton.menuProvider
     cell.pinButton.menuProvider = cell.titleButton.menuProvider
     cell.pinButton.onPress = { [weak self] in self?.onAction(.togglePin(id)) }
-    cell.titleButton.onDrag = { [weak self, weak cell] event in
+    cell.titleButton.onDrag = { [weak self, weak cell] event, start in
       guard let self, let cell else { return }
 
-      beginReorder(id, event: event, from: cell)
+      beginReorder(id, event: event, start: start, from: cell)
     }
     return cell
+  }
+
+  func closeFromButton(_ id: String, withPointer: Bool) {
+    if withPointer { heldLayout = rowLayout }
+
+    onAction(.close(id))
   }
 
   private func handleKey(_ event: NSEvent, for id: String) -> Bool {
@@ -239,10 +314,14 @@ public final class TabStrip: NSView {
     if let action = sender.representedObject as? TabAction { onAction(action) }
   }
 
-  private func beginReorder(_ id: String, event: NSEvent, from cell: TabCell) {
-    guard draggingID == nil else { return }
+  private func beginReorder(_ id: String, event: NSEvent, start: NSPoint, from cell: TabCell) {
+    guard drag == nil, let index = order.firstIndex(of: id) else { return }
 
-    draggingID = id
+    releaseWidths()
+    layoutSubtreeIfNeeded()
+
+    let grab = cell.convert(start, from: nil)
+    drag = Reorder(id: id, grabOffset: grab.x, index: index)
     let pasteboard = NSPasteboardItem()
     pasteboard.setString(id, forType: Self.dragType)
     let item = NSDraggingItem(pasteboardWriter: pasteboard)
@@ -254,23 +333,26 @@ public final class TabStrip: NSView {
     }
 
     let point = convert(event.locationInWindow, from: nil)
-    item.setDraggingFrame(NSRect(origin: NSPoint(x: point.x - 24, y: point.y - 14), size: cell.bounds.size), contents: image)
-    beginDraggingSession(with: [item], event: event, source: self)
+    item.setDraggingFrame(NSRect(origin: NSPoint(x: point.x - grab.x, y: point.y - grab.y), size: cell.bounds.size), contents: image)
+    let session = beginDraggingSession(with: [item], event: event, source: self)
+    session.animatesToStartingPositionsOnCancelOrFail = false
+    cell.isHidden = true
   }
 
-  private func dropTarget(_ sender: any NSDraggingInfo) -> (before: String?, coordinate: CGFloat) {
+  private func dropIndex(_ sender: any NSDraggingInfo) -> Int? {
+    guard let drag, let rowLayout else { return nil }
+
     let point = row.convert(sender.draggingLocation, from: nil)
-    let destination = order.compactMap { id in cells[id].map { (id, $0.frame) } }.first { point.x < $0.1.midX }
-    let coordinate = destination?.1.minX ?? row.bounds.maxX
-    return (destination?.0, convert(NSPoint(x: coordinate, y: 0), from: row).x)
+    let center = point.x - drag.grabOffset + rowLayout.tabWidth / 2
+    return rowLayout.index(at: center, count: order.count)
   }
 
   private func updateDrag(_ sender: any NSDraggingInfo) -> NSDragOperation {
-    guard sender.draggingSource as? TabStrip === self, draggingID != nil else { return [] }
+    guard sender.draggingSource as? TabStrip === self, drag != nil else { return [] }
 
     let clip = scroll.contentView
     let point = convert(sender.draggingLocation, from: nil)
-    let direction: CGFloat = point.x < 18 ? -1 : point.x > scroll.frame.maxX - 18 ? 1 : 0
+    let direction: CGFloat = point.x < scroll.frame.minX + 18 ? -1 : point.x > scroll.frame.maxX - 18 ? 1 : 0
 
     if direction != 0 {
       let maximum = max(0, row.bounds.width - clip.bounds.width)
@@ -279,8 +361,12 @@ public final class TabStrip: NSView {
       scroll.reflectScrolledClipView(clip)
     }
 
-    insertionX = min(max(1, dropTarget(sender).coordinate), scroll.frame.maxX - 1)
-    needsDisplay = true
+    if let index = dropIndex(sender), drag?.index != index {
+      drag?.index = index
+      animateLayout = true
+      needsLayout = true
+    }
+
     return .move
   }
 
@@ -288,14 +374,19 @@ public final class TabStrip: NSView {
   public override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation { updateDrag(sender) }
 
   public override func draggingExited(_ sender: (any NSDraggingInfo)?) {
-    insertionX = nil
-    needsDisplay = true
+    guard let drag, let index = order.firstIndex(of: drag.id) else { return }
+
+    self.drag?.index = index
+    animateLayout = true
+    needsLayout = true
   }
 
   public override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-    guard sender.draggingSource as? TabStrip === self, let draggingID else { return false }
+    guard sender.draggingSource as? TabStrip === self, let drag, let index = dropIndex(sender) else { return false }
 
-    onAction(.move(draggingID, before: dropTarget(sender).before))
+    let otherTabs = order.filter { $0 != drag.id }
+    let before = otherTabs.indices.contains(index) ? otherTabs[index] : nil
+    onAction(.move(drag.id, before: before))
     return true
   }
 }
@@ -306,8 +397,14 @@ extension TabStrip: NSDraggingSource {
   }
 
   public func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
-    draggingID = nil
-    insertionX = nil
-    needsDisplay = true
+    guard let drag else { return }
+
+    self.drag = nil
+    cells[drag.id]?.isHidden = false
+
+    if operation == .move { onAction(.select(drag.id)) }
+
+    animateLayout = true
+    needsLayout = true
   }
 }
