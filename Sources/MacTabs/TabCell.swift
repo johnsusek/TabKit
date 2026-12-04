@@ -6,15 +6,16 @@ final class TabCell: NSView {
   let closeButton = StripButton(symbol: "xmark", label: String(localized: "Close Tab", bundle: .module))
   let pinButton = StripButton(symbol: "pin", label: String(localized: "Pin Tab", bundle: .module))
 
+  private let selectionGlass = SelectionGlass()
+  private let divider = NSBox()
   private var item: TabItem?
   private var selected = false
   private var isHovered = false
   private var tracking: NSTrackingArea?
 
-  var showsLeadingDivider = false {
-    didSet {
-      if oldValue != showsLeadingDivider { needsDisplay = true }
-    }
+  var showsLeadingDivider: Bool {
+    get { !divider.isHidden }
+    set { divider.isHidden = !newValue }
   }
 
   var isWindowActive = false {
@@ -25,6 +26,17 @@ final class TabCell: NSView {
 
   init() {
     super.init(frame: .zero)
+
+    selectionGlass.contentView = NSView()
+    selectionGlass.isHidden = true
+    selectionGlass.setAccessibilityElement(false)
+    addSubview(selectionGlass)
+
+    divider.boxType = .separator
+    divider.isHidden = true
+    divider.setAccessibilityElement(false)
+    addSubview(divider)
+
     titleButton.setAccessibilityRole(.radioButton)
     titleButton.alignment = .center
     titleButton.lineBreakMode = .byTruncatingMiddle
@@ -64,6 +76,9 @@ final class TabCell: NSView {
 
   override func layout() {
     super.layout()
+    selectionGlass.frame = bounds.insetBy(dx: 3, dy: 4)
+    selectionGlass.cornerRadius = selectionGlass.frame.height / 2
+    divider.frame = NSRect(x: 0, y: bounds.height / 4, width: 1, height: bounds.height / 2)
     closeButton.frame = NSRect(x: 2, y: 0, width: 22, height: bounds.height)
     pinButton.frame = NSRect(x: bounds.width - 24, y: 0, width: 22, height: bounds.height)
     titleButton.frame = NSRect(x: 24, y: 0, width: max(0, bounds.width - 48), height: bounds.height)
@@ -94,26 +109,6 @@ final class TabCell: NSView {
 
   override func mouseDown(with event: NSEvent) { titleButton.mouseDown(with: event) }
 
-  override func draw(_ dirtyRect: NSRect) {
-    if showsLeadingDivider {
-      NSColor.separatorColor.setFill()
-      NSRect(x: 0, y: 8, width: 1 / (window?.backingScaleFactor ?? 1), height: bounds.height - 16).fill()
-    }
-
-    guard selected || isHovered && isWindowActive else { return }
-
-    let inset = bounds.insetBy(dx: 3, dy: 4)
-    let radius = inset.height / 2
-    let shape = NSBezierPath(roundedRect: inset, xRadius: radius, yRadius: radius)
-    (selected ? NSColor.controlBackgroundColor : NSColor.tertiarySystemFill).setFill()
-    shape.fill()
-
-    if selected && isWindowActive {
-      NSColor.controlAccentColor.withAlphaComponent(0.13).setFill()
-      shape.fill()
-    }
-  }
-
   private func updateAppearance() {
     guard let item else { return }
 
@@ -132,7 +127,11 @@ final class TabCell: NSView {
     let showsControls = isWindowActive && (isHovered || hasFocus)
     closeButton.isHidden = !showsControls
     pinButton.isHidden = !showsControls && item.kind != .pinned
-    needsDisplay = true
+    selectionGlass.isHidden = !selected
+  }
+
+  private final class SelectionGlass: NSGlassEffectView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
   }
 }
 

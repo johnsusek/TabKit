@@ -75,6 +75,31 @@ import Testing
     #expect(!cell.pinButton.isHidden)
   }
 
+  @Test func selectionUsesNativeGlassOverOneTrack() throws {
+    let strip = TabStrip()
+    strip.frame = NSRect(x: 0, y: 0, width: 480, height: TabStrip.height)
+    var group = TabGroup()
+    group.open(.init(id: "first", title: "First"))
+    group.open(.init(id: "second", title: "Second"))
+    strip.render(group)
+    strip.layoutSubtreeIfNeeded()
+
+    let track = try #require(strip.subviews.compactMap { $0 as? NSBox }.first)
+    let cells = try #require(strip.accessibilityTabs()?.compactMap { ($0 as? NSButton)?.superview })
+    let glass = cells.compactMap { $0.subviews.compactMap { $0 as? NSGlassEffectView }.first }
+    #expect(!track.isHidden)
+    #expect(glass.map(\.isHidden) == [true, false])
+    #expect(glass.last?.style == .regular)
+
+    group.select("first")
+    strip.render(group)
+    #expect(glass.map(\.isHidden) == [false, true])
+
+    strip.render(TabGroup())
+    strip.layoutSubtreeIfNeeded()
+    #expect(track.isHidden)
+  }
+
   @Test func dragCrossesSlotsAtTheMidpointBetweenTabCenters() {
     let layout = TabRowLayout(availableWidth: 600, tabCount: 3, overflowControlWidth: 28)
     #expect(layout.index(at: -10, count: 3) == 0)

@@ -11,6 +11,7 @@ public final class TabStrip: NSView {
   private static let dragType = NSPasteboard.PasteboardType("org.mactabs.reorder")
   private static let buttonWidth: CGFloat = 28
 
+  private let track = NSBox()
   private let scroll = NSScrollView()
   private let row = NSView()
   private let overflow = StripButton(symbol: "chevron.down", label: String(localized: "Show All Tabs", bundle: .module))
@@ -37,6 +38,13 @@ public final class TabStrip: NSView {
     setAccessibilityElement(true)
     setAccessibilityRole(.tabGroup)
     setAccessibilityLabel(String(localized: "Tabs", bundle: .module))
+
+    track.boxType = .custom
+    track.borderWidth = 0
+    track.fillColor = .quaternarySystemFill
+    track.isHidden = true
+    track.setAccessibilityElement(false)
+    addSubview(track)
 
     scroll.drawsBackground = false
     scroll.borderType = .noBorder
@@ -111,6 +119,9 @@ public final class TabStrip: NSView {
     let layout = heldLayout ?? TabRowLayout(availableWidth: available, tabCount: order.count, overflowControlWidth: Self.buttonWidth)
     rowLayout = layout
     scroll.frame = NSRect(x: 4, y: 0, width: layout.viewportWidth, height: bounds.height)
+    track.frame = scroll.frame.insetBy(dx: 0, dy: 2)
+    track.cornerRadius = track.frame.height / 2
+    track.isHidden = order.isEmpty
     row.frame = NSRect(x: 0, y: 0, width: layout.documentWidth, height: bounds.height)
     overflow.frame = NSRect(x: scroll.frame.maxX, y: 0, width: layout.overflowWidth, height: bounds.height)
     add.frame = NSRect(x: overflow.frame.maxX, y: 0, width: addWidth, height: bounds.height)
@@ -155,16 +166,6 @@ public final class TabStrip: NSView {
       row.scrollToVisible(layout.frame(at: index, height: bounds.height))
       selectionToReveal = nil
     }
-
-    needsDisplay = true
-  }
-
-  public override func draw(_ dirtyRect: NSRect) {
-    guard !order.isEmpty, scroll.frame.width > 0 else { return }
-
-    let track = scroll.frame.insetBy(dx: 0, dy: 2)
-    NSColor.quaternarySystemFill.setFill()
-    NSBezierPath(roundedRect: track, xRadius: track.height / 2, yRadius: track.height / 2).fill()
   }
 
   public override func updateTrackingAreas() {
