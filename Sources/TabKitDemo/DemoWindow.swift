@@ -2,7 +2,6 @@ import AppKit
 import TabKit
 
 /// One demo window: a tab strip over a file list. Tabs dragged out of the app open in a new window.
-@MainActor
 final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
   private static var count = 0
 

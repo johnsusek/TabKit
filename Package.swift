@@ -10,8 +10,9 @@ let package = Package(
     .executable(name: "TabKitDemo", targets: ["TabKitDemo"])
   ],
   targets: [
-    .target(name: "TabKit", resources: [.process("Resources")]),
-    .executableTarget(name: "TabKitDemo", dependencies: ["TabKit"], resources: [.process("Resources")]),
-    .testTarget(name: "TabKitTests", dependencies: ["TabKit"])
-  ]
+    .target(name: "TabKit", resources: [.process("Resources")], swiftSettings: [.defaultIsolation(MainActor.self)]),
+    .executableTarget(name: "TabKitDemo", dependencies: ["TabKit"], resources: [.process("Resources")], swiftSettings: [.defaultIsolation(MainActor.self)]),
+    .testTarget(name: "TabKitTests", dependencies: ["TabKit"], swiftSettings: [.defaultIsolation(MainActor.self)])
+  ],
+  swiftLanguageModes: [.v6]
 )

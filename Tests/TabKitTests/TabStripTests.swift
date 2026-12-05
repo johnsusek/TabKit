@@ -2,7 +2,6 @@ import AppKit
 @testable import TabKit
 import Testing
 
-@MainActor
 @Suite struct TabStripTests {
   private func makeStrip(width: CGFloat, tabs ids: [String], showsNewTab: Bool = false) -> TabStrip {
     let strip = TabStrip()
@@ -352,10 +351,9 @@ import Testing
 }
 
 // Kept alive for the whole run: deallocating a session that never dragged logs a CoreDrag error.
-@MainActor private let spareSession = NSDraggingSession()
+private let spareSession = NSDraggingSession()
 
-@MainActor
-private final class FakeDrag: NSObject, @preconcurrency NSDraggingInfo {
+private final class FakeDrag: NSObject, NSDraggingInfo {
   let source: TabStrip
   let draggingLocation: NSPoint
   var draggingFormation = NSDraggingFormation.none

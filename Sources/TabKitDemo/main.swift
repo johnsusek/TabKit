@@ -1,7 +1,6 @@
 import AppKit
 import TabKit
 
-@MainActor
 final class Demo: NSObject, NSApplicationDelegate {
   private var windows: [DemoWindow] = []
 
