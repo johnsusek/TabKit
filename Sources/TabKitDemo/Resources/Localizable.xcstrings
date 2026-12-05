@@ -34,6 +34,17 @@
         }
       }
     },
+    "field.placeholder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a file path"
+          }
+        }
+      }
+    },
     "files.label" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -89,6 +100,17 @@
         }
       }
     },
+    "menu.file.openLocation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Location…"
+          }
+        }
+      }
+    },
     "menu.tab.markEdited" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -140,6 +162,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Customize Toolbar…"
+          }
+        }
+      }
+    },
+    "menu.view.safariStyleTabs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Safari-Style Tabs"
           }
         }
       }

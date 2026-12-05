@@ -15,7 +15,11 @@ final class Demo: NSObject, NSApplicationDelegate {
       TabItem(id: "viewer", title: "Viewer.swift", icon: .symbol("swift"), isEdited: true),
       TabItem(id: "notes", title: "Notes.md", icon: .symbol("doc.text")),
       TabItem(id: "build", title: "Build Log", icon: .symbol("terminal"))
-    ]
+    ].map { item in
+      var item = item
+      item.fieldText = "~/Demo/\(item.title)"
+      return item
+    }
 
     let first = makeWindow()
 
@@ -60,7 +64,9 @@ final class Demo: NSObject, NSApplicationDelegate {
     windowItem.submenu = windowMenu
     app.submenu?.addItem(withTitle: String(localized: .menuAppQuit), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     file.submenu?.addItem(withTitle: String(localized: .menuFileNewTab), action: #selector(DemoWindow.newTab), keyEquivalent: "t")
+    file.submenu?.addItem(withTitle: String(localized: .menuFileOpenLocation), action: #selector(DemoWindow.openLocation), keyEquivalent: "l")
     file.submenu?.addItem(withTitle: String(localized: .menuFileCloseTab), action: #selector(DemoWindow.closeTab), keyEquivalent: "w")
+    view.submenu?.addItem(withTitle: String(localized: .menuViewSafariStyleTabs), action: #selector(DemoWindow.toggleSafariStyleTabs), keyEquivalent: "")
     view.submenu?.addItem(withTitle: String(localized: .menuViewTabsInToolbar), action: #selector(DemoWindow.toggleTabsInToolbar), keyEquivalent: "")
     view.submenu?.addItem(withTitle: String(localized: .menuViewContentBehindToolbar), action: #selector(DemoWindow.toggleContentBehindToolbar), keyEquivalent: "")
     view.submenu?.addItem(.separator())

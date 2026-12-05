@@ -40,6 +40,7 @@ final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     strip.onAction = { [weak self] action in self?.perform(action) }
     strip.onNewTab = { [weak self] in self?.newTab() }
     strip.menuItems = { [weak self] id in self?.extraItems(for: id) ?? [] }
+    strip.fieldPlaceholder = String(localized: .fieldPlaceholder)
     // In the toolbar, a narrow window leaves the strip this wide and its own overflow menu takes over, rather than the toolbar's.
     strip.widthAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
     files.onOpen = { [weak self] item, preview in self?.update { $0.open(item, preview: preview) } }
@@ -109,10 +110,21 @@ final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
   }
 
   private func perform(_ action: TabAction) {
-    guard case .detach(let id, let point) = action, let item = strip.group.items.first(where: { $0.id == id }) else { return update { $0.apply(action) } }
+    switch action {
+    case .detach(let id, let point):
+      guard let item = strip.group.items.first(where: { $0.id == id }) else { return }
 
-    update { $0.close(id) }
-    onDetach(item, point)
+      update { $0.close(id) }
+      onDetach(item, point)
+    case .submit(let id, let text):
+      guard !text.isEmpty else { return }
+
+      update {
+        $0.setTitle((text as NSString).lastPathComponent, for: id)
+        $0.setFieldText(text, for: id)
+      }
+    default: update { $0.apply(action) }
+    }
   }
 
   private func extraItems(for id: String) -> [NSMenuItem] {
@@ -148,6 +160,10 @@ final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     case #selector(moveTabLeft): return index.map { $0 > 0 } ?? false
     case #selector(moveTabRight): return index.map { $0 + 1 < tabs.items.count } ?? false
     case #selector(showPreviousTab), #selector(showNextTab): return tabs.items.count > 1 && index != nil
+    case #selector(openLocation): return strip.editsSelectedTab && index != nil
+    case #selector(toggleSafariStyleTabs):
+      item.state = strip.editsSelectedTab ? .on : .off
+      return true
     case #selector(toggleTabsInToolbar):
       item.state = showsTabsInToolbar ? .on : .off
       return true
@@ -176,7 +192,12 @@ final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
   @objc func newTab() {
     Self.count += 1
     update { $0.open(.init(id: "tab-\(Self.count)", title: String(localized: .contentUntitled(number: Self.count)), icon: .symbol("doc.text"))) }
+    strip.beginEditing()
   }
+
+  @objc func openLocation() { strip.beginEditing() }
+
+  @objc func toggleSafariStyleTabs() { strip.editsSelectedTab.toggle() }
 
   @objc func closeTab() {
     guard strip.group.selection != nil else { return window.performClose(nil) }

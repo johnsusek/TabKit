@@ -69,6 +69,6 @@ final class DemoFiles: NSViewController, NSTableViewDataSource, NSTableViewDeleg
 
   private func open(_ row: Int, preview: Bool) {
     let (name, symbol) = files[row]
-    onOpen(TabItem(id: name, title: name, icon: .symbol(symbol)), preview)
+    onOpen(TabItem(id: name, title: name, icon: .symbol(symbol), fieldText: "~/Demo/\(name)"), preview)
   }
 }
