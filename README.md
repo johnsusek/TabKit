@@ -1,6 +1,6 @@
 # TabKit
 
-TabKit is an AppKit tab strip for editors. Preview a file in a reusable tab or keep it open. Drag to reorder tabs, drag them between windows or out into a new one, and use the overflow menu when the window is narrow. A dot marks tabs with unsaved changes, and the host can add its own items to the tab menu.
+TabKit is an AppKit tab strip for editors. Preview a file in a reusable tab or keep it open. Drag to reorder tabs, drag them between windows or out into a new one, and use the overflow menu when the window is narrow. A dot marks tabs with unsaved changes, and the host can add its own items to the tab menu. The library's labels and menus are translated into 10 languages besides English.
 
 ## Requirements
 
