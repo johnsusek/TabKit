@@ -17,7 +17,7 @@ import Testing
     let scroll = try #require(strip.subviews.compactMap { $0 as? NSScrollView }.first)
     let selected = try #require(strip.accessibilityTabs()?.last as? NSButton)
     let cell = try #require(selected.superview)
-    #expect(cell.frame.width == 150)
+    #expect(cell.frame.width == 190)
     #expect(scroll.documentVisibleRect.intersects(cell.frame))
     #expect(scroll.documentVisibleRect.minX > 0)
     #expect(strip.accessibilitySelectedChildren()?.count == 1)
@@ -86,7 +86,7 @@ import Testing
     #expect(!cell.closeButton.isHidden)
     #expect(!cell.pinButton.isHidden)
     #expect(cell.titleLabel.frame == titleFrame)
-    #expect(cell.titleButton.frame.width == 102)
+    #expect(cell.titleButton.frame.width == 142)
     #expect(cell.closeButton.frame.maxX <= cell.titleButton.frame.minX)
     #expect(cell.pinButton.frame.minX >= cell.titleButton.frame.maxX)
 
@@ -197,7 +197,7 @@ import Testing
   @Test func closingTabsRemovesTheirViewsAndTheOverflowButton() throws {
     let strip = TabStrip()
     strip.showsNewTab = false
-    strip.frame = NSRect(x: 0, y: 0, width: 180, height: TabStrip.height)
+    strip.frame = NSRect(x: 0, y: 0, width: TabRowLayout.minimumTabWidth, height: TabStrip.height)
     var group = TabGroup()
     group.open(.init(id: "first", title: "First"))
     group.open(.init(id: "preview", title: "Preview", kind: .preview))
