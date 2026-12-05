@@ -78,6 +78,17 @@
         }
       }
     },
+    "tab.edited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edited"
+          }
+        }
+      }
+    },
     "tab.keepOpen" : {
       "extractionState" : "manual",
       "localizations" : {

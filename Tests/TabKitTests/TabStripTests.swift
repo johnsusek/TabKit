@@ -172,6 +172,7 @@ import Testing
       strip.contextMenu(for: id)?.items.filter { $0.isEnabled == enabled }.compactMap { $0.representedObject as? TabAction } ?? []
     }
 
+    #expect(strip.contextMenu(for: "first")?.items.last?.isSeparatorItem == false)
     #expect(actions("first", enabled: true) == [.close("first"), .closeOthers("first"), .closeRight("first"), .togglePin("first")])
     #expect(actions("first", enabled: false) == [.closeLeft("first")])
     #expect(actions("second", enabled: true) == [.close("second"), .closeOthers("second"), .closeRight("second"), .closeLeft("second"), .togglePin("second")])
@@ -272,12 +273,63 @@ import Testing
     #expect(strip.cells["first"]?.isHidden == false)
   }
 
-  @Test func aDragFromAnotherStripIsRefused() {
+  @Test func aTabDroppedOnAnotherStripMovesThere() throws {
+    let source = makeStrip(width: 600, tabs: ["first", "second"])
+    let target = makeStrip(width: 600, tabs: ["third", "fourth"])
+    source.group.setPinned(true, for: "first")
+    source.reorder = Reorder(id: "first", grab: NSPoint(x: 100, y: 15))
+    #expect(target.draggingEntered(FakeDrag(source: source, location: NSPoint(x: 320, y: 15))) == .move)
+    target.layoutSubtreeIfNeeded()
+    #expect(target.cells["third"]?.frame == NSRect(x: 0, y: 0, width: 200, height: TabStrip.height))
+    #expect(target.cells["fourth"]?.frame.minX == 400)
+
+    target.draggingExited(nil)
+    target.layoutSubtreeIfNeeded()
+    #expect(target.reorder == nil)
+    #expect(frames(target) == [0, 300])
+
+    let drop = FakeDrag(source: source, location: NSPoint(x: 320, y: 15))
+    #expect(target.draggingEntered(drop) == .move)
+    #expect(target.performDragOperation(drop))
+    source.draggingSession(spareSession, endedAt: .zero, operation: .move)
+    #expect(target.group.items.map(\.id) == ["third", "first", "fourth"])
+    #expect(target.group.selected?.isPinned == true)
+    #expect(frames(target) == [0, 200, 400])
+    #expect(source.group.items.map(\.id) == ["second"])
+    #expect(source.reorder == nil)
+  }
+
+  @Test func aDropOutsideTheAppDetachesTheTab() {
     let strip = makeStrip(width: 600, tabs: ["first", "second"])
-    let other = makeStrip(width: 600, tabs: ["third"])
+    var actions: [TabAction] = []
+    strip.onAction = { actions.append($0) }
     strip.reorder = Reorder(id: "first", grab: .zero)
-    #expect(strip.draggingEntered(FakeDrag(source: other, location: .zero)) == [])
-    #expect(!strip.performDragOperation(FakeDrag(source: other, location: .zero)))
+    strip.draggingSession(spareSession, endedAt: NSPoint(x: -20_000, y: -20_000), operation: [])
+    #expect(actions == [.detach("first", at: NSPoint(x: -20_000, y: -20_000))])
+    #expect(strip.cells["first"]?.isHidden == false)
+  }
+
+  @Test func anEditedTabShowsADotUntilItsControlsAppear() throws {
+    let strip = makeStrip(width: 600, tabs: ["first"])
+    let cell = try #require(strip.cells["first"])
+    #expect(cell.editedDot.isHidden)
+
+    strip.group.setEdited(true, for: "first")
+    cell.isWindowActive = true
+    #expect(!cell.editedDot.isHidden)
+    #expect(cell.accessibilityHelp() == "Edited")
+
+    cell.isHovered = true
+    #expect(cell.editedDot.isHidden)
+    #expect(!cell.closeButton.isHidden)
+  }
+
+  @Test func theHostAddsItemsAfterTheTabsOwn() {
+    let strip = makeStrip(width: 600, tabs: ["first"])
+    strip.menuItems = { [NSMenuItem(title: "Reveal \($0)", action: nil, keyEquivalent: "")] }
+    let items = strip.contextMenu(for: "first")?.items ?? []
+    #expect(items.suffix(2).map(\.isSeparatorItem) == [true, false])
+    #expect(items.last?.title == "Reveal first")
   }
 
   @Test func theDragImageIsACapsuleNoWiderThanTheTab() throws {

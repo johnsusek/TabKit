@@ -9,12 +9,15 @@ public struct TabItem: Equatable, Identifiable {
   public let id: String
   public var title: String
   public var icon: Icon?
+  /// Unsaved changes, shown as a dot where the close button appears on hover.
+  public var isEdited: Bool
   public fileprivate(set) var isPinned = false
 
-  public init(id: String, title: String, icon: Icon? = nil) {
+  public init(id: String, title: String, icon: Icon? = nil, isEdited: Bool = false) {
     self.id = id
     self.title = title
     self.icon = icon
+    self.isEdited = isEdited
   }
 }
 
@@ -103,6 +106,18 @@ public struct TabGroup: Equatable {
     if let index = index(of: id) { items[index].icon = icon }
   }
 
+  public mutating func setEdited(_ isEdited: Bool, for id: String) {
+    if let index = index(of: id) { items[index].isEdited = isEdited }
+  }
+
+  /// Puts a tab from another group at a position as a kept, selected tab, replacing a tab with the same id.
+  public mutating func insert(_ item: TabItem, at destination: Int) {
+    items.removeAll { $0.id == item.id }
+    items.insert(item, at: min(max(0, destination), items.count))
+    promote(item.id)
+    selection = item.id
+  }
+
   public mutating func move(_ id: String, to destination: Int) {
     guard let index = index(of: id) else { return }
 
@@ -119,6 +134,9 @@ public struct TabGroup: Equatable {
     case .closeLeft(let id): closeLeft(of: id)
     case .promote(let id): promote(id)
     case .move(let id, let destination): move(id, to: destination)
+    case .adopt(let item, let destination): insert(item, at: destination)
+    case .release(let id): close(id)
+    case .detach: break
     case .togglePin(let id):
       if let index = index(of: id) { setPinned(!items[index].isPinned, for: id) }
     }
@@ -137,7 +155,7 @@ public struct TabGroup: Equatable {
   private func index(of id: String?) -> Int? { items.firstIndex { $0.id == id } }
 }
 
-public enum TabAction: Equatable, Sendable {
+public enum TabAction: Equatable {
   case select(String)
   case close(String)
   case closeOthers(String)
@@ -146,4 +164,10 @@ public enum TabAction: Equatable, Sendable {
   case togglePin(String)
   case promote(String)
   case move(String, to: Int)
+  /// A tab dragged in from another strip was dropped at a position.
+  case adopt(TabItem, at: Int)
+  /// Another strip adopted this tab, so it should leave this one.
+  case release(String)
+  /// The tab was dropped outside the app's windows. The host can open it in a new window and close it here; otherwise it stays.
+  case detach(String, at: NSPoint)
 }

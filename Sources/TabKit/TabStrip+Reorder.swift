@@ -1,11 +1,15 @@
 import AppKit
 
-/// A tab being dragged: it first slides along the row, then floats as a drag image once the pointer leaves the strip.
+/// A tab being dragged: it first slides along the row, then floats as a drag image once the pointer leaves the strip. Over another
+/// strip it opens a slot there too, with `source` set to the strip it came from.
 struct Reorder {
   let id: String
   let grab: NSPoint
   var index: Int?
   var slideX: CGFloat?
+  weak var source: TabStrip?
+  /// Another strip took the tab, so the strip it came from releases it when the drag ends.
+  var adopted = false
 }
 
 extension TabStrip {
@@ -115,12 +119,18 @@ extension TabStrip {
   }
 
   private func updateDrag(_ sender: any NSDraggingInfo) -> NSDragOperation {
-    guard sender.draggingSource as? TabStrip === self, let reorder, let rowLayout else { return [] }
+    guard let source = sender.draggingSource as? TabStrip, let dragged = source.reorder, let rowLayout else { return [] }
+
+    if source !== self, reorder == nil { reorder = Reorder(id: dragged.id, grab: dragged.grab, source: source) }
+
+    guard let reorder, reorder.id == dragged.id else { return [] }
 
     scrollTowardEdge(near: convert(sender.draggingLocation, from: nil))
-    let slots = TabRowLayout(availableWidth: rowLayout.availableWidth, tabCount: group.items.count, overflowControlWidth: Self.buttonWidth)
+    let arrives = reorder.source != nil && !group.items.contains { $0.id == reorder.id }
+    let count = group.items.count + (arrives ? 1 : 0)
+    let slots = TabRowLayout(availableWidth: rowLayout.availableWidth, tabCount: count, overflowControlWidth: Self.buttonWidth)
     let center = row.convert(sender.draggingLocation, from: nil).x - reorder.grab.x + slots.tabWidth / 2
-    let index = slots.index(at: center, count: group.items.count)
+    let index = slots.index(at: center, count: count)
 
     if reorder.index != index {
       self.reorder?.index = index
@@ -136,17 +146,30 @@ extension TabStrip {
   public override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation { updateDrag(sender) }
 
   public override func draggingExited(_ sender: (any NSDraggingInfo)?) {
-    guard reorder != nil else { return }
+    guard let reorder else { return }
 
-    reorder?.index = nil
+    if reorder.source == nil { self.reorder?.index = nil } else { self.reorder = nil }
+
     animatesNextLayout = true
     needsLayout = true
   }
 
   public override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-    guard sender.draggingSource as? TabStrip === self, let reorder, let index = reorder.index else { return false }
+    guard let reorder, let index = reorder.index else { return false }
 
-    onAction(.move(reorder.id, to: index))
+    guard let source = reorder.source else {
+      guard sender.draggingSource as? TabStrip === self else { return false }
+
+      onAction(.move(reorder.id, to: index))
+      return true
+    }
+
+    self.reorder = nil
+    needsLayout = true
+    guard sender.draggingSource as? TabStrip === source, let item = source.group.items.first(where: { $0.id == reorder.id }) else { return false }
+
+    source.reorder?.adopted = true
+    onAction(.adopt(item, at: index))
     return true
   }
 }
@@ -162,13 +185,14 @@ extension TabStrip: NSDraggingSource {
     self.reorder = nil
     animatesNextLayout = true
     needsLayout = true
+    let detaches = operation.isEmpty && NSApp.window(withWindowNumber: NSWindow.windowNumber(at: screenPoint, belowWindowWithWindowNumber: 0)) == nil
 
     if let cell = cells[reorder.id] {
       // An empty frame makes the next layout place the tab in its slot without animating it from where it was torn off.
       cell.frame = .zero
       cell.isHidden = false
 
-      if operation.isEmpty {
+      if operation.isEmpty && !detaches {
         cell.alphaValue = 0
 
         NSAnimationContext.runAnimationGroup { context in
@@ -177,6 +201,9 @@ extension TabStrip: NSDraggingSource {
         }
       }
     }
+
+    if reorder.adopted { return onAction(.release(reorder.id)) }
+    if detaches { return onAction(.detach(reorder.id, at: screenPoint)) }
 
     onAction(.select(reorder.id))
   }

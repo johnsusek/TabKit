@@ -9,6 +9,7 @@ final class TabCell: StripButton {
   let titleLabel = NSTextField(labelWithString: "")
   let closeButton = StripButton(symbol: "xmark", label: String(localized: .tabClose))
   let pinButton = StripButton()
+  let editedDot = NSImageView()
 
   private weak var strip: TabStrip?
   private let selectionGlass = SelectionGlass()
@@ -77,6 +78,10 @@ final class TabCell: StripButton {
       button.onFocusChange = { [weak self] in self?.updateAppearance() }
     }
 
+    editedDot.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 7, weight: .regular))
+    editedDot.imageScaling = .scaleNone
+    editedDot.setAccessibilityElement(false)
+    addSubview(editedDot)
     addSubview(closeButton)
     addSubview(pinButton)
 
@@ -118,12 +123,12 @@ final class TabCell: StripButton {
     titleLabel.stringValue = item.title
     pinButton.setSymbol(item.isPinned ? "pin.fill" : "pin", label: String(localized: item.isPinned ? .tabUnpin : .tabPin), pointSize: 9)
 
-    var help: String?
+    var help: [String] = []
 
-    if isPreview { help = String(localized: .tabPreview) }
-    if item.isPinned { help = String(localized: .tabPinned) }
+    if item.isEdited { help.append(String(localized: .tabEdited)) }
+    if item.isPinned { help.append(String(localized: .tabPinned)) } else if isPreview { help.append(String(localized: .tabPreview)) }
 
-    setAccessibilityHelp(help)
+    setAccessibilityHelp(help.isEmpty ? nil : ListFormatter.localizedString(byJoining: help))
     updateAppearance()
   }
 
@@ -133,6 +138,7 @@ final class TabCell: StripButton {
     selectionGlass.cornerRadius = selectionGlass.frame.height / 2
     divider.frame = NSRect(x: 0, y: bounds.height / 4, width: 1, height: bounds.height / 2)
     closeButton.frame = NSRect(x: 2, y: 0, width: 22, height: bounds.height)
+    editedDot.frame = closeButton.frame
     pinButton.frame = NSRect(x: bounds.width - 24, y: 0, width: 22, height: bounds.height)
   }
 
@@ -260,6 +266,8 @@ final class TabCell: StripButton {
     let hasFocus = hasKeyboardFocus || closeButton.hasKeyboardFocus || pinButton.hasKeyboardFocus
     let showsControls = isWindowActive && (isHovered || hasFocus)
     closeButton.isHidden = !showsControls
+    editedDot.isHidden = showsControls || !item.isEdited
+    editedDot.contentTintColor = foreground
     pinButton.isHidden = !showsControls && !item.isPinned
     selectionGlass.isHidden = !selected
   }

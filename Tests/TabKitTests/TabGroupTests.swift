@@ -159,6 +159,19 @@ import Testing
     #expect(group.selection == "second")
   }
 
+  @Test func insertKeepsAndSelectsTheTabAndReplacesItsTwin() {
+    var group = group("first", "second")
+    group.open(.init(id: "preview", title: "Preview"), preview: true)
+    group.insert(.init(id: "preview", title: "Moved", isEdited: true), at: 0)
+    #expect(group.items.map(\.id) == ["preview", "first", "second"])
+    #expect(group.items.first?.isEdited == true)
+    #expect(group.previewID == nil)
+    #expect(group.selection == "preview")
+
+    group.insert(.init(id: "far", title: "Far"), at: 99)
+    #expect(group.items.last?.id == "far")
+  }
+
   @Test func applyPerformsEachAction() {
     var group = group("first", "second", "third")
     group.open(.init(id: "preview", title: "Preview"), preview: true)
@@ -182,6 +195,14 @@ import Testing
     #expect(group.items.map(\.id) == ["first", "second", "third"])
 
     group.apply(.closeRight("second"))
+    #expect(group.items.map(\.id) == ["first", "second"])
+
+    group.apply(.adopt(.init(id: "adopted", title: "Adopted"), at: 1))
+    #expect(group.items.map(\.id) == ["first", "adopted", "second"])
+    #expect(group.selection == "adopted")
+
+    group.apply(.detach("adopted", at: .zero))
+    group.apply(.release("adopted"))
     #expect(group.items.map(\.id) == ["first", "second"])
 
     group.apply(.closeOthers("second"))

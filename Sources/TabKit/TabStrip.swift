@@ -8,6 +8,8 @@ public final class TabStrip: NSView {
 
   public var onAction: (TabAction) -> Void = { _ in }
   public var onNewTab: () -> Void = {}
+  /// Items the host adds to the end of a tab's context menu, built fresh for each menu.
+  public var menuItems: (String) -> [NSMenuItem] = { _ in [] }
   public var showsNewTab = true { didSet { needsLayout = true } }
 
   public var group = TabGroup() {
@@ -111,7 +113,12 @@ public final class TabStrip: NSView {
 
     var tabCount = group.items.count
 
-    if let reorder, reorder.index == nil { tabCount -= 1 }
+    if let reorder {
+      let isMember = group.items.contains { $0.id == reorder.id }
+
+      if isMember && reorder.index == nil { tabCount -= 1 }
+      if !isMember && reorder.index != nil { tabCount += 1 }
+    }
 
     let layout = heldLayout ?? TabRowLayout(availableWidth: available, tabCount: tabCount, overflowControlWidth: Self.buttonWidth)
     rowLayout = layout

@@ -17,6 +17,10 @@ extension TabStrip {
 
     if group.previewID == id { menu.insertItem(actionItem(String(localized: .tabKeepOpen), .promote(id)), at: 5) }
 
+    let extra = menuItems(id)
+
+    if !extra.isEmpty { menu.items += [.separator()] + extra }
+
     return menu
   }
 
