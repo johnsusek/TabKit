@@ -9,15 +9,19 @@ public struct TabItem: Equatable, Identifiable {
   public let id: String
   public var title: String
   public var icon: Icon?
+  /// Shown on hover in place of the title, such as a file's path to tell apart two tabs with the same name.
+  public var toolTip: String?
   /// Unsaved changes, shown as a dot where the close button appears on hover.
   public var isEdited: Bool
   public fileprivate(set) var isPinned = false
 
-  public init(id: String, title: String, icon: Icon? = nil, isEdited: Bool = false) {
+  public init(id: String, title: String, icon: Icon? = nil, toolTip: String? = nil, isEdited: Bool = false, isPinned: Bool = false) {
     self.id = id
     self.title = title
     self.icon = icon
+    self.toolTip = toolTip
     self.isEdited = isEdited
+    self.isPinned = isPinned
   }
 }
 
@@ -31,6 +35,8 @@ public struct TabGroup: Equatable {
   public var selected: TabItem? { items.first { $0.id == selection } }
 
   public mutating func open(_ item: TabItem, preview: Bool = false, selecting: Bool = true) {
+    let preview = preview && !item.isPinned
+
     if index(of: item.id) != nil {
       if !preview { promote(item.id) }
     } else if preview, let index = index(of: previewID) {
@@ -100,6 +106,10 @@ public struct TabGroup: Equatable {
 
   public mutating func setTitle(_ title: String, for id: String) {
     if let index = index(of: id) { items[index].title = title }
+  }
+
+  public mutating func setToolTip(_ toolTip: String?, for id: String) {
+    if let index = index(of: id) { items[index].toolTip = toolTip }
   }
 
   public mutating func setIcon(_ icon: TabItem.Icon?, for id: String) {

@@ -324,6 +324,15 @@ import Testing
     #expect(!cell.closeButton.isHidden)
   }
 
+  @Test func aTabsToolTipFallsBackToItsTitle() throws {
+    let strip = makeStrip(width: 600, tabs: ["main.swift"])
+    let cell = try #require(strip.cells["main.swift"])
+    #expect(cell.toolTip == "main.swift")
+
+    strip.group.setToolTip("Sources/App/main.swift", for: "main.swift")
+    #expect(cell.toolTip == "Sources/App/main.swift")
+  }
+
   @Test func theHostAddsItemsAfterTheTabsOwn() {
     let strip = makeStrip(width: 600, tabs: ["first"])
     strip.menuItems = { [NSMenuItem(title: "Reveal \($0)", action: nil, keyEquivalent: "")] }

@@ -172,6 +172,13 @@ import Testing
     #expect(group.items.last?.id == "far")
   }
 
+  @Test func aRestoredPinnedTabOpensKept() {
+    var group = TabGroup()
+    group.open(.init(id: "pinned", title: "Pinned", isPinned: true), preview: true)
+    #expect(group.items.first?.isPinned == true)
+    #expect(group.previewID == nil)
+  }
+
   @Test func applyPerformsEachAction() {
     var group = group("first", "second", "third")
     group.open(.init(id: "preview", title: "Preview"), preview: true)
