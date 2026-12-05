@@ -1,5 +1,5 @@
 import AppKit
-import MacTabs
+import TabKit
 
 @MainActor
 final class Demo: NSObject, NSApplicationDelegate, NSMenuItemValidation {

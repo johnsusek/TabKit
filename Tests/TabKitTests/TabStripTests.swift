@@ -1,5 +1,5 @@
 import AppKit
-@testable import MacTabs
+@testable import TabKit
 import Testing
 
 @MainActor

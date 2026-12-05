@@ -2,16 +2,16 @@
 import PackageDescription
 
 let package = Package(
-  name: "MacTabs",
+  name: "TabKit",
   defaultLocalization: "en",
   platforms: [.macOS(.v26)],
   products: [
-    .library(name: "MacTabs", targets: ["MacTabs"]),
-    .executable(name: "MacTabsDemo", targets: ["MacTabsDemo"])
+    .library(name: "TabKit", targets: ["TabKit"]),
+    .executable(name: "TabKitDemo", targets: ["TabKitDemo"])
   ],
   targets: [
-    .target(name: "MacTabs", resources: [.process("Resources")]),
-    .executableTarget(name: "MacTabsDemo", dependencies: ["MacTabs"], resources: [.process("Resources")]),
-    .testTarget(name: "MacTabsTests", dependencies: ["MacTabs"])
+    .target(name: "TabKit", resources: [.process("Resources")]),
+    .executableTarget(name: "TabKitDemo", dependencies: ["TabKit"], resources: [.process("Resources")]),
+    .testTarget(name: "TabKitTests", dependencies: ["TabKit"])
   ]
 )

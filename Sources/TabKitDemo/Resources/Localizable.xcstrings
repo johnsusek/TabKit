@@ -7,7 +7,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MacTabs Demo"
+            "value" : "TabKit Demo"
           }
         }
       }
@@ -51,7 +51,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quit MacTabs Demo"
+            "value" : "Quit TabKit Demo"
           }
         }
       }

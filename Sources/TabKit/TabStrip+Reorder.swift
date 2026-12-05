@@ -9,7 +9,7 @@ struct Reorder {
 }
 
 extension TabStrip {
-  static let dragType = NSPasteboard.PasteboardType("org.mactabs.reorder")
+  static let dragType = NSPasteboard.PasteboardType("org.tabkit.reorder")
 
   private static let tearOffDistance: CGFloat = 7
 

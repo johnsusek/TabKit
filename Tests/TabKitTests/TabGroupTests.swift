@@ -1,4 +1,4 @@
-import MacTabs
+import TabKit
 import Testing
 
 @Suite struct TabGroupTests {
