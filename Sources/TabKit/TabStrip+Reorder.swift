@@ -8,6 +8,7 @@ struct Reorder {
   var index: Int?
   var slideX: CGFloat?
   weak var source: TabStrip?
+  var isTornOff = false
   /// Another strip took the tab, so the strip it came from releases it when the drag ends.
   var adopted = false
 }
@@ -46,7 +47,7 @@ extension TabStrip {
 
       let reach = bounds.insetBy(dx: -Self.tearOffDistance, dy: Self.trackVerticalInset - Self.tearOffDistance)
 
-      if next.type == .leftMouseDragged, !reach.contains(convert(pointer, from: nil)) { return tearOff(cell, with: next) }
+      if next.type == .leftMouseDragged, allowsTearOff, !reach.contains(convert(pointer, from: nil)) { return tearOff(cell, with: next) }
 
       slide(to: pointer)
     }
@@ -91,14 +92,10 @@ extension TabStrip {
 
     self.reorder?.index = nil
     self.reorder?.slideX = nil
+    self.reorder?.isTornOff = true
     cell.isHidden = true
     animatesNextLayout = true
     needsLayout = true
-
-    var remaining = group
-    remaining.close(cell.id)
-
-    if let neighbor = remaining.selection { onAction(.select(neighbor)) }
 
     // The system's slide back holds up the end of the session for seconds when the drop lands outside the app, so a cancelled tab fades back in instead.
     beginDraggingSession(with: [item], event: event, source: self).animatesToStartingPositionsOnCancelOrFail = false
@@ -203,8 +200,6 @@ extension TabStrip: NSDraggingSource {
     }
 
     if reorder.adopted { return onAction(.release(reorder.id)) }
-    if detaches { return onAction(.detach(reorder.id, at: screenPoint)) }
-
-    onAction(.select(reorder.id))
+    if detaches { onAction(.detach(reorder.id, at: screenPoint)) }
   }
 }

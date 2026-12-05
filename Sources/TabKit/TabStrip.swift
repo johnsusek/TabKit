@@ -11,9 +11,17 @@ public final class TabStrip: NSView {
   /// Items the host adds to the end of a tab's context menu, built fresh for each menu.
   public var menuItems: (String) -> [NSMenuItem] = { _ in [] }
   public var showsNewTab = true { didSet { needsLayout = true } }
+  /// Never less than the room the close and pin buttons need.
+  /// Whether a tab dragged off the strip floats free, to drop on another strip or outside the app's windows. When false, a dragged
+  /// tab only slides along its own row.
+  public var allowsTearOff = true
   public var minimumTabWidth: CGFloat = 190 {
     didSet {
+      minimumTabWidth = max(TabCell.minimumWidth, minimumTabWidth)
+      guard minimumTabWidth != oldValue else { return }
+
       heldLayout = nil
+      revealsSelection = true
       needsLayout = true
     }
   }
@@ -87,7 +95,7 @@ public final class TabStrip: NSView {
         row.addSubview(cell)
       }
 
-      cells[item.id]?.apply(item, isPreview: group.previewID == item.id, selected: group.selection == item.id, active: window?.isKeyWindow == true)
+      cells[item.id]?.apply(item, isPreview: group.previewID == item.id, selected: shownSelection == item.id, active: window?.isKeyWindow == true)
     }
 
     if order.count > oldOrder.count { heldLayout = nil }
@@ -139,7 +147,9 @@ public final class TabStrip: NSView {
 
     // A lifted tab leaves its slot: the slot stays open at the drop index, or the other tabs refit while the tab floats outside the strip.
     var displayed = group.items.map(\.id)
-    var selection = group.selection
+    var selection = shownSelection
+
+    for (id, cell) in cells { cell.selected = id == selection }
 
     if let reorder {
       displayed.removeAll { $0 == reorder.id }
@@ -201,6 +211,15 @@ public final class TabStrip: NSView {
     updateHover()
   }
 
+  /// While a torn-off tab floats, the tab `close` would select looks selected, but the group keeps its selection until the drop.
+  var shownSelection: String? {
+    guard let reorder, reorder.isTornOff, group.selection == reorder.id else { return group.selection }
+
+    var remaining = group
+    remaining.close(reorder.id)
+    return remaining.selection
+  }
+
   func updateHover() {
     guard let window, let rowLayout else { return }
 
@@ -259,6 +278,8 @@ public final class TabStrip: NSView {
     if !active { releaseWidths() }
 
     for cell in cells.values { cell.isWindowActive = active }
+
+    if active, let selected = group.selected, selected.hasActivity { onAction(.select(selected.id)) }
   }
 
   @objc private func newTabPressed() { onNewTab() }
