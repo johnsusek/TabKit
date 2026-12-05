@@ -434,6 +434,14 @@ import Testing
     #expect(short.size.width < 100)
     #expect(long.size.width <= 300)
   }
+
+  @Test func pressesInAToolbarReachTheStripInsteadOfMovingTheWindow() throws {
+    let strip = makeStrip(width: 600, tabs: ["first", "second"], showsNewTab: true)
+    let cell = try #require(strip.cells["first"])
+    let views: [NSView] = [strip, strip.row, cell, strip.overflow]
+    #expect(views.allSatisfy { !$0.mouseDownCanMoveWindow })
+    #expect(cell.acceptsFirstMouse(for: nil))
+  }
 }
 
 // Kept alive for the whole run: deallocating a session that never dragged logs a CoreDrag error.

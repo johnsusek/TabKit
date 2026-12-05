@@ -16,7 +16,7 @@ final class TabCell: StripButton {
   let dot = NSImageView()
 
   private weak var strip: TabStrip?
-  private let selectionGlass = SelectionGlass()
+  private let selectionGlass = StripGlass()
   private let divider = NSBox()
   private let titleStack = NSStackView()
   private var item: TabItem?
@@ -58,9 +58,7 @@ final class TabCell: StripButton {
     action = #selector(pressed)
     setAccessibilityRole(.radioButton)
 
-    selectionGlass.contentView = NSView()
     selectionGlass.isHidden = true
-    selectionGlass.setAccessibilityElement(false)
     addSubview(selectionGlass)
 
     divider.boxType = .separator
@@ -147,7 +145,6 @@ final class TabCell: StripButton {
   override func layout() {
     super.layout()
     selectionGlass.frame = bounds.insetBy(dx: 2, dy: TabStrip.trackVerticalInset + 2)
-    selectionGlass.cornerRadius = selectionGlass.frame.height / 2
     divider.frame = NSRect(x: 0, y: bounds.height / 4, width: 1, height: bounds.height / 2)
     closeButton.frame = NSRect(x: 2, y: 0, width: 22, height: bounds.height)
     dot.frame = closeButton.frame
@@ -286,9 +283,5 @@ final class TabCell: StripButton {
     dot.contentTintColor = item.hasActivity ? .controlAccentColor : foreground
     pinButton.isHidden = !showsControls && !item.isPinned
     selectionGlass.isHidden = !selected
-  }
-
-  private final class SelectionGlass: NSGlassEffectView {
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
   }
 }

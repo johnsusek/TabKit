@@ -11,6 +11,8 @@ public final class TabStrip: NSView {
   /// Items the host adds to the end of a tab's context menu, built fresh for each menu.
   public var menuItems: (String) -> [NSMenuItem] = { _ in [] }
   public var showsNewTab = true { didSet { needsLayout = true } }
+  /// Draws the track as glass instead of a fill, for a strip over content, such as one in a toolbar that content scrolls under.
+  public var hasGlassTrack = false { didSet { needsLayout = true } }
   /// Whether a tab dragged off the strip floats free, to drop on another strip or outside the app's windows. When false, a dragged
   /// tab only slides along its own row.
   public var allowsTearOff = true
@@ -33,7 +35,7 @@ public final class TabStrip: NSView {
   }
 
   let scroll = NSScrollView()
-  let row = NSView()
+  let row = TabRow()
   let overflow = StripButton(symbol: "chevron.down", label: String(localized: .stripShowAllTabs))
   var cells: [String: TabCell] = [:]
   var rowLayout: TabRowLayout?
@@ -41,6 +43,7 @@ public final class TabStrip: NSView {
   var reorder: Reorder?
 
   private let track = NSBox()
+  private let glassTrack = StripGlass()
   private let add = StripButton(symbol: "plus", label: String(localized: .stripNewTab))
   private var heldLayout: TabRowLayout?
   private var revealsSelection = false
@@ -57,6 +60,7 @@ public final class TabStrip: NSView {
     track.isHidden = true
     track.setAccessibilityElement(false)
     addSubview(track)
+    addSubview(glassTrack)
 
     scroll.drawsBackground = false
     scroll.borderType = .noBorder
@@ -79,6 +83,9 @@ public final class TabStrip: NSView {
   required init?(coder: NSCoder) { fatalError() }
 
   public override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: Self.height) }
+
+  // In a toolbar, a press on the strip would otherwise move the window instead of reaching the tab.
+  public override var mouseDownCanMoveWindow: Bool { false }
 
   private func groupChanged(from old: TabGroup) {
     let selectionChanged = old.selection != group.selection
@@ -138,7 +145,9 @@ public final class TabStrip: NSView {
     scroll.frame = NSRect(x: 0, y: 0, width: layout.viewportWidth, height: bounds.height)
     track.frame = scroll.frame.insetBy(dx: 0, dy: Self.trackVerticalInset)
     track.cornerRadius = track.frame.height / 2
-    track.isHidden = group.items.isEmpty
+    track.isHidden = group.items.isEmpty || hasGlassTrack
+    glassTrack.frame = track.frame
+    glassTrack.isHidden = group.items.isEmpty || !hasGlassTrack
     row.frame = NSRect(x: 0, y: 0, width: layout.documentWidth, height: bounds.height)
     overflow.frame = NSRect(x: scroll.frame.maxX, y: 0, width: layout.overflowWidth, height: bounds.height)
     add.frame = NSRect(x: overflow.frame.maxX, y: 0, width: addWidth, height: bounds.height)
@@ -289,4 +298,8 @@ public final class TabStrip: NSView {
   }
 
   @objc private func newTabPressed() { onNewTab() }
+}
+
+final class TabRow: NSView {
+  override var mouseDownCanMoveWindow: Bool { false }
 }
