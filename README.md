@@ -7,6 +7,11 @@
 
 TabKit is an AppKit tab strip for editors. Preview a file in a reusable tab or keep it open. Drag to reorder tabs, drag them between windows or out into a new one, and use the overflow menu when the window is narrow. A dot marks tabs with unsaved changes, and the host can add its own items to the tab menu. The library's labels and menus are translated into 10 languages besides English.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="Assets/screenshot-dark.png">
+  <img src="Assets/screenshot.png" alt="The TabKit demo window with four tabs: an edited tab with a dot, a hovered tab showing its close and pin buttons, and an italic preview tab">
+</picture>
+
 ## Requirements
 
 macOS 26 or later and Swift 6.2 or later.
