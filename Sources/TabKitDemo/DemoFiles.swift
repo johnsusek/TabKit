@@ -1,52 +1,74 @@
 import AppKit
+import TabKit
 
-final class DemoFiles: NSScrollView, NSTableViewDataSource, NSTableViewDelegate {
-  var onOpen: (String, Bool) -> Void = { _, _ in }
+/// The sidebar's file list. A click previews a file and a double-click keeps it open.
+final class DemoFiles: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
+  var onOpen: (TabItem, Bool) -> Void = { _, _ in }
 
-  private let names = ["Package.swift", "TabRowLayout.swift", "README.md"]
+  private let files = [("Package.swift", "swift"), ("TabRowLayout.swift", "swift"), ("README.md", "doc.text")]
   private let table = NSTableView()
 
-  init() {
-    super.init(frame: .zero)
-    drawsBackground = false
-    table.autoresizingMask = [.width]
-    documentView = table
+  override func loadView() {
+    let scroll = NSScrollView()
+    scroll.drawsBackground = false
+    scroll.documentView = table
+    view = scroll
 
-    let column = NSTableColumn(identifier: .init("file"))
-    table.addTableColumn(column)
+    table.addTableColumn(NSTableColumn(identifier: .init("file")))
     table.headerView = nil
     table.style = .sourceList
-    table.rowHeight = 26
-    table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
     table.dataSource = self
     table.delegate = self
     table.target = self
     table.action = #selector(previewFile)
     table.doubleAction = #selector(openFile)
     table.setAccessibilityLabel(String(localized: .filesLabel))
-    table.reloadData()
   }
 
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError() }
-
-  func numberOfRows(in tableView: NSTableView) -> Int { names.count }
+  func numberOfRows(in tableView: NSTableView) -> Int { files.count }
 
   func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-    NSTextField(labelWithString: names[row])
+    let (name, symbol) = files[row]
+    let cell = NSTableCellView()
+    let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
+    let label = NSTextField(labelWithString: name)
+    label.lineBreakMode = .byTruncatingMiddle
+    cell.imageView = icon
+    cell.textField = label
+
+    for child in [icon, label] {
+      child.translatesAutoresizingMaskIntoConstraints = false
+      cell.addSubview(child)
+    }
+
+    NSLayoutConstraint.activate([
+      icon.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
+      icon.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+      icon.widthAnchor.constraint(equalToConstant: 16),
+      label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
+      label.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor, constant: -2),
+      label.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
+    ])
+
+    return cell
   }
 
   func tableViewSelectionDidChange(_ notification: Notification) {
-    guard NSApp.currentEvent?.type == .keyDown, names.indices.contains(table.selectedRow) else { return }
+    guard NSApp.currentEvent?.type == .keyDown, files.indices.contains(table.selectedRow) else { return }
 
-    onOpen(names[table.selectedRow], true)
+    open(table.selectedRow, preview: true)
   }
 
   @objc private func previewFile() {
-    if names.indices.contains(table.clickedRow) { onOpen(names[table.clickedRow], true) }
+    if files.indices.contains(table.clickedRow) { open(table.clickedRow, preview: true) }
   }
 
   @objc private func openFile() {
-    if names.indices.contains(table.clickedRow) { onOpen(names[table.clickedRow], false) }
+    if files.indices.contains(table.clickedRow) { open(table.clickedRow, preview: false) }
+  }
+
+  private func open(_ row: Int, preview: Bool) {
+    let (name, symbol) = files[row]
+    onOpen(TabItem(id: name, title: name, icon: .symbol(symbol)), preview)
   }
 }

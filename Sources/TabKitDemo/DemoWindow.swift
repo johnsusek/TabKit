@@ -1,11 +1,11 @@
 import AppKit
 import TabKit
 
-/// One demo window: a tab strip over a file list. Tabs dragged out of the app open in a new window.
+/// One demo window: a file sidebar beside a tab strip. Tabs dragged out of the app open in a new window.
 final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
   private static var count = 0
 
-  let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 370), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
+  let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 370), styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
   let strip = TabStrip()
   private let files = DemoFiles()
   private let selection = NSTextField(labelWithString: "")
@@ -17,53 +17,42 @@ final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     self.onClose = onClose
     super.init()
 
+    let editor = NSViewController()
     let root = NSView()
-    let header = NSVisualEffectView()
-    header.material = .headerView
-    header.blendingMode = .withinWindow
-    header.state = .followsWindowActiveState
+    editor.view = root
 
-    let content = NSLayoutGuide()
-    root.addLayoutGuide(content)
+    let sidebar = NSSplitViewItem(sidebarWithViewController: files)
+    sidebar.minimumThickness = 180
+    sidebar.maximumThickness = 320
+    let split = NSSplitViewController()
+    split.addSplitViewItem(sidebar)
+    split.addSplitViewItem(NSSplitViewItem(viewController: editor))
+
     window.title = String(localized: .appName)
-    window.contentView = root
-    window.contentMinSize = NSSize(width: 330, height: 224)
+    window.contentViewController = split
+    window.setContentSize(NSSize(width: 1200, height: 370))
+    window.contentMinSize = NSSize(width: 560, height: 224)
     window.isReleasedWhenClosed = false
     window.delegate = self
     strip.onAction = { [weak self] action in self?.perform(action) }
     strip.onNewTab = { [weak self] in self?.newTab() }
     strip.menuItems = { [weak self] id in self?.extraItems(for: id) ?? [] }
-    files.onOpen = { [weak self] name, preview in self?.update { $0.open(.init(id: name, title: name, icon: .symbol("doc")), preview: preview) } }
+    files.onOpen = { [weak self] item, preview in self?.update { $0.open(item, preview: preview) } }
     selection.font = .systemFont(ofSize: 19, weight: .medium)
     selection.lineBreakMode = .byTruncatingMiddle
 
-    for child in [header, files, selection] {
+    for child in [strip, selection] {
       child.translatesAutoresizingMaskIntoConstraints = false
       root.addSubview(child)
     }
 
-    strip.translatesAutoresizingMaskIntoConstraints = false
-    header.addSubview(strip)
-
     NSLayoutConstraint.activate([
-      header.topAnchor.constraint(equalTo: root.topAnchor),
-      header.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-      header.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-      strip.topAnchor.constraint(equalTo: header.topAnchor, constant: 8),
-      strip.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 8),
-      strip.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -8),
-      strip.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -8),
-      files.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 4),
-      files.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
-      files.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -12),
-      files.widthAnchor.constraint(equalToConstant: 170),
-      content.leadingAnchor.constraint(equalTo: files.trailingAnchor, constant: 12),
-      content.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -12),
-      content.topAnchor.constraint(equalTo: files.topAnchor),
-      content.bottomAnchor.constraint(equalTo: files.bottomAnchor),
-      selection.centerYAnchor.constraint(equalTo: content.centerYAnchor),
-      selection.centerXAnchor.constraint(equalTo: content.centerXAnchor),
-      selection.widthAnchor.constraint(lessThanOrEqualTo: content.widthAnchor)
+      strip.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor, constant: 8),
+      strip.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 8),
+      strip.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -8),
+      selection.centerYAnchor.constraint(equalTo: root.centerYAnchor),
+      selection.centerXAnchor.constraint(equalTo: root.centerXAnchor),
+      selection.widthAnchor.constraint(lessThanOrEqualTo: root.widthAnchor, constant: -24)
     ])
   }
 
