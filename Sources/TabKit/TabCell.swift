@@ -165,7 +165,11 @@ final class TabCell: StripButton {
       let point = next.locationInWindow
 
       if next.type == .leftMouseUp {
-        if bounds.contains(convert(point, from: nil)) { pressed() }
+        guard bounds.contains(convert(point, from: nil)) else { return }
+
+        pressed()
+
+        if next.clickCount == 2 && isPreview { strip?.onAction(.promote(id)) }
 
         return
       }
