@@ -1,6 +1,5 @@
 import AppKit
 
-@MainActor
 final class DemoFiles: NSScrollView, NSTableViewDataSource, NSTableViewDelegate {
   var onOpen: (String, Bool) -> Void = { _, _ in }
 
@@ -24,7 +23,7 @@ final class DemoFiles: NSScrollView, NSTableViewDataSource, NSTableViewDelegate 
     table.target = self
     table.action = #selector(previewFile)
     table.doubleAction = #selector(openFile)
-    table.setAccessibilityLabel("Files")
+    table.setAccessibilityLabel(String(localized: .filesLabel))
     table.reloadData()
   }
 

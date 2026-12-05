@@ -1,57 +1,57 @@
-public struct TabItem: Equatable, Sendable, Identifiable {
-  public enum Kind: Equatable, Sendable {
-    case preview
-    case regular
-    case pinned
+import AppKit
+
+public struct TabItem: Equatable, Identifiable {
+  public enum Icon: Equatable {
+    case symbol(String)
+    case image(NSImage)
   }
 
   public let id: String
   public var title: String
-  public var symbol: String?
-  public fileprivate(set) var kind: Kind
+  public var icon: Icon?
+  public fileprivate(set) var isPinned = false
 
-  public init(id: String, title: String, symbol: String? = nil, kind: Kind = .regular) {
+  public init(id: String, title: String, icon: Icon? = nil) {
     self.id = id
     self.title = title
-    self.symbol = symbol
-    self.kind = kind
+    self.icon = icon
   }
 }
 
-public struct TabGroup: Equatable, Sendable {
+public struct TabGroup: Equatable {
   public private(set) var items: [TabItem] = []
   public private(set) var selection: String?
+  public private(set) var previewID: String?
 
   public init() {}
 
   public var selected: TabItem? { items.first { $0.id == selection } }
-  public var preview: TabItem? { items.first { $0.kind == .preview } }
 
-  public mutating func open(_ item: TabItem, selecting: Bool = true) {
-    if let index = items.firstIndex(where: { $0.id == item.id }) {
-      items[index].title = item.title
-      items[index].symbol = item.symbol
-
-      if item.kind != .preview, items[index].kind == .preview { items[index].kind = item.kind }
-    } else if item.kind == .preview, let index = items.firstIndex(where: { $0.kind == .preview }) {
-      if selection == items[index].id { selection = item.id }
+  public mutating func open(_ item: TabItem, preview: Bool = false, selecting: Bool = true) {
+    if index(of: item.id) != nil {
+      if !preview { promote(item.id) }
+    } else if preview, let index = index(of: previewID) {
+      if selection == previewID { selection = item.id }
 
       items[index] = item
+      previewID = item.id
     } else {
       items.append(item)
+
+      if preview { previewID = item.id }
     }
 
     if selecting || selection == nil { selection = item.id }
   }
 
   public mutating func select(_ id: String) {
-    if items.contains(where: { $0.id == id }) { selection = id }
+    if index(of: id) != nil { selection = id }
   }
 
   public mutating func deselect() { selection = nil }
 
   public mutating func cycle(_ offset: Int) {
-    guard let index = items.firstIndex(where: { $0.id == selection }) else { return }
+    guard let index = index(of: selection) else { return }
 
     let step = offset % items.count
     selection = items[(index + step + items.count) % items.count].id
@@ -59,50 +59,80 @@ public struct TabGroup: Equatable, Sendable {
 
   @discardableResult
   public mutating func close(_ id: String) -> TabItem? {
-    guard let index = items.firstIndex(where: { $0.id == id }) else { return nil }
+    guard let index = index(of: id) else { return nil }
 
     let removed = items.remove(at: index)
 
     if selection == id { selection = items.isEmpty ? nil : items[max(0, index - 1)].id }
 
+    promote(id)
     return removed
   }
 
-  public mutating func closeOthers(keeping id: String) {
-    guard items.contains(where: { $0.id == id }) else { return }
+  /// Closes the selected tab unless it is pinned, which is what a Close Tab menu command should do.
+  @discardableResult
+  public mutating func closeSelected() -> TabItem? {
+    guard let selected, !selected.isPinned else { return nil }
 
-    for item in items where item.id != id && item.kind != .pinned { close(item.id) }
+    return close(selected.id)
+  }
+
+  public mutating func closeOthers(keeping id: String) {
+    guard index(of: id) != nil else { return }
+
+    items.removeAll { $0.id != id && !$0.isPinned }
+
+    if selection != nil, index(of: selection) == nil { selection = id }
+    if index(of: previewID) == nil { previewID = nil }
   }
 
   public mutating func promote(_ id: String) {
-    if let index = items.firstIndex(where: { $0.id == id && $0.kind == .preview }) { items[index].kind = .regular }
+    if previewID == id { previewID = nil }
   }
 
   public mutating func setPinned(_ isPinned: Bool, for id: String) {
-    guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+    guard let index = index(of: id) else { return }
 
-    if isPinned {
-      items[index].kind = .pinned
-    } else if items[index].kind == .pinned {
-      items[index].kind = .regular
+    items[index].isPinned = isPinned
+
+    if isPinned { promote(id) }
+  }
+
+  public mutating func setTitle(_ title: String, for id: String) {
+    if let index = index(of: id) { items[index].title = title }
+  }
+
+  public mutating func setIcon(_ icon: TabItem.Icon?, for id: String) {
+    if let index = index(of: id) { items[index].icon = icon }
+  }
+
+  public mutating func move(_ id: String, to destination: Int) {
+    guard let index = index(of: id) else { return }
+
+    let item = items.remove(at: index)
+    items.insert(item, at: min(max(0, destination), items.count))
+  }
+
+  public mutating func apply(_ action: TabAction) {
+    switch action {
+    case .select(let id): select(id)
+    case .close(let id): close(id)
+    case .closeOthers(let id): closeOthers(keeping: id)
+    case .promote(let id): promote(id)
+    case .move(let id, let destination): move(id, to: destination)
+    case .togglePin(let id):
+      if let index = index(of: id) { setPinned(!items[index].isPinned, for: id) }
     }
   }
 
-  public mutating func move(_ id: String, before destination: String?) {
-    guard destination != id, let index = items.firstIndex(where: { $0.id == id }) else { return }
-    guard destination == nil || items.contains(where: { $0.id == destination }) else { return }
-
-    let item = items.remove(at: index)
-    items.insert(item, at: items.firstIndex(where: { $0.id == destination }) ?? items.endIndex)
-  }
+  private func index(of id: String?) -> Int? { items.firstIndex { $0.id == id } }
 }
 
 public enum TabAction: Equatable, Sendable {
-  case newTab
   case select(String)
   case close(String)
   case closeOthers(String)
   case togglePin(String)
   case promote(String)
-  case move(String, before: String?)
+  case move(String, to: Int)
 }

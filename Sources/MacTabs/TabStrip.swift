@@ -1,44 +1,41 @@
 import AppKit
 import QuartzCore
 
-@MainActor
 public final class TabStrip: NSView {
   public static let height: CGFloat = 30
   static let trackVerticalInset: CGFloat = 1
 
   public var onAction: (TabAction) -> Void = { _ in }
+  public var onNewTab: () -> Void = {}
   public var showsNewTab = true { didSet { needsLayout = true } }
 
-  private static let dragType = NSPasteboard.PasteboardType("org.mactabs.reorder")
+  public var group = TabGroup() {
+    didSet {
+      if group != oldValue { groupChanged(from: oldValue) }
+    }
+  }
+
+  let scroll = NSScrollView()
+  let row = NSView()
+  let overflow = StripButton(symbol: "chevron.down", label: String(localized: .stripShowAllTabs))
+  var cells: [String: TabCell] = [:]
+  var rowLayout: TabRowLayout?
+  var animatesNextLayout = false
+  var reorder: Reorder?
+
   private static let buttonWidth: CGFloat = 28
 
   private let track = NSBox()
-  private let scroll = NSScrollView()
-  private let row = NSView()
-  private let overflow = StripButton(symbol: "chevron.down", label: String(localized: "Show All Tabs", bundle: .module))
-  private let add = StripButton(symbol: "plus", label: String(localized: "New Tab", bundle: .module))
-  private var cells: [String: TabCell] = [:]
-  private var group = TabGroup()
-  private var order: [String] = []
-  private var selectionToReveal: String?
-  private var rowLayout: TabRowLayout?
+  private let add = StripButton(symbol: "plus", label: String(localized: .stripNewTab))
   private var heldLayout: TabRowLayout?
-  private var layoutWidth: CGFloat?
-  private var animateLayout = false
+  private var revealsSelection = false
   private var tracking: NSTrackingArea?
-  private var drag: Reorder?
-
-  private struct Reorder {
-    let id: String
-    let grabOffset: CGFloat
-    var index: Int
-  }
 
   public init() {
     super.init(frame: .zero)
     setAccessibilityElement(true)
     setAccessibilityRole(.tabGroup)
-    setAccessibilityLabel(String(localized: "Tabs", bundle: .module))
+    setAccessibilityLabel(String(localized: .stripLabel))
 
     track.boxType = .custom
     track.borderWidth = 0
@@ -57,8 +54,10 @@ public final class TabStrip: NSView {
 
     addSubview(overflow)
     addSubview(add)
-    add.onPress = { [weak self] in self?.onAction(.newTab) }
-    overflow.onPress = { [weak self] in self?.showOverflow() }
+    add.target = self
+    add.action = #selector(newTabPressed)
+    overflow.target = self
+    overflow.action = #selector(showOverflow)
     registerForDraggedTypes([Self.dragType])
   }
 
@@ -67,39 +66,35 @@ public final class TabStrip: NSView {
 
   public override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: Self.height) }
 
-  public func render(_ group: TabGroup) {
-    guard self.group != group else { return }
-
-    let selectionChanged = self.group.selection != group.selection
+  private func groupChanged(from old: TabGroup) {
+    let selectionChanged = old.selection != group.selection
     let hadFocus = (window?.firstResponder as? NSView)?.isDescendant(of: row) == true
-    self.group = group
-    let newOrder = group.items.map(\.id)
+    let order = group.items.map(\.id)
+    let oldOrder = old.items.map(\.id)
 
-    for removed in Set(order).subtracting(newOrder) {
-      guard let cell = cells.removeValue(forKey: removed) else { continue }
-
-      cell.removeFromSuperview()
-    }
+    for removed in Set(oldOrder).subtracting(order) { cells.removeValue(forKey: removed)?.removeFromSuperview() }
 
     for item in group.items {
-      let cell = cells[item.id] ?? makeCell(item.id)
-      cell.apply(item, selected: group.selection == item.id, active: window?.isKeyWindow == true)
+      if cells[item.id] == nil {
+        let cell = TabCell(id: item.id, strip: self)
+        cells[item.id] = cell
+        row.addSubview(cell)
+      }
+
+      cells[item.id]?.apply(item, isPreview: group.previewID == item.id, selected: group.selection == item.id, active: window?.isKeyWindow == true)
     }
 
-    if newOrder.count > order.count { heldLayout = nil }
-    if newOrder != order { animateLayout = !order.isEmpty }
-
-    order = newOrder
+    if order.count > oldOrder.count { heldLayout = nil }
+    if order != oldOrder { animatesNextLayout = !oldOrder.isEmpty }
 
     if selectionChanged {
-      if heldLayout == nil { selectionToReveal = group.selection }
-
-      if hadFocus, let id = group.selection { window?.makeFirstResponder(cells[id]?.titleButton) }
+      if heldLayout == nil { revealsSelection = true }
+      if hadFocus, let id = group.selection { window?.makeFirstResponder(cells[id]) }
     }
 
-    let children = order.compactMap { cells[$0]?.titleButton }
-    setAccessibilityTabs(children)
-    setAccessibilitySelectedChildren(children.filter { $0.isAccessibilitySelected() })
+    let tabs = order.compactMap { cells[$0] }
+    setAccessibilityTabs(tabs)
+    setAccessibilitySelectedChildren(tabs.filter { $0.isAccessibilitySelected() })
 
     if selectionChanged, window != nil { NSAccessibility.post(element: self, notification: .selectedChildrenChanged) }
 
@@ -111,36 +106,35 @@ public final class TabStrip: NSView {
 
     let addWidth = showsNewTab ? min(bounds.width, Self.buttonWidth) : 0
     let available = max(0, bounds.width - addWidth)
-    let resized = layoutWidth != available
+    let resized = rowLayout?.availableWidth != available
 
     if resized { heldLayout = nil }
 
-    layoutWidth = available
-
-    let layout = heldLayout ?? TabRowLayout(availableWidth: available, tabCount: order.count, overflowControlWidth: Self.buttonWidth)
+    let layout = heldLayout ?? TabRowLayout(availableWidth: available, tabCount: group.items.count, overflowControlWidth: Self.buttonWidth)
     rowLayout = layout
     scroll.frame = NSRect(x: 0, y: 0, width: layout.viewportWidth, height: bounds.height)
     track.frame = scroll.frame.insetBy(dx: 0, dy: Self.trackVerticalInset)
     track.cornerRadius = track.frame.height / 2
-    track.isHidden = order.isEmpty
+    track.isHidden = group.items.isEmpty
     row.frame = NSRect(x: 0, y: 0, width: layout.documentWidth, height: bounds.height)
     overflow.frame = NSRect(x: scroll.frame.maxX, y: 0, width: layout.overflowWidth, height: bounds.height)
     add.frame = NSRect(x: overflow.frame.maxX, y: 0, width: addWidth, height: bounds.height)
     add.isHidden = !showsNewTab
     overflow.isHidden = layout.overflowWidth == 0
 
-    var displayed = order
+    // A lifted tab leaves its slot: the slot stays open at the drop index, or closes while the tab floats outside the strip.
+    var displayed = group.items.map(\.id)
+    var selection = group.selection
 
-    if let drag, let index = displayed.firstIndex(of: drag.id) {
-      displayed.remove(at: index)
-      displayed.insert(drag.id, at: min(drag.index, displayed.count))
+    if let reorder {
+      displayed.removeAll { $0 == reorder.id }
+
+      if let index = reorder.index { displayed.insert(reorder.id, at: min(index, displayed.count)) }
+      if selection == reorder.id { selection = nil }
     }
 
-    let animates = animateLayout && !resized && window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-    animateLayout = false
-    let pointer = window?.mouseLocationOutsideOfEventStream
-    let stripPoint = pointer.map { convert($0, from: nil) }
-    let rowPoint = pointer.map { row.convert($0, from: nil) }
+    let animates = animatesNextLayout && !resized && window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    animatesNextLayout = false
 
     NSAnimationContext.runAnimationGroup { context in
       context.duration = animates ? 0.16 : 0
@@ -150,10 +144,14 @@ public final class TabStrip: NSView {
         guard let cell = cells[id] else { continue }
 
         let previous = index > 0 ? displayed[index - 1] : nil
-        cell.showsLeadingDivider = previous != nil && id != group.selection && previous != group.selection && id != drag?.id && previous != drag?.id
-        let frame = layout.frame(at: index, height: bounds.height)
+        cell.showsLeadingDivider = previous != nil && id != reorder?.id && id != selection && previous != selection
+        var frame = layout.frame(at: index, height: bounds.height)
 
-        if let stripPoint, let rowPoint { cell.updateHover(scroll.frame.contains(stripPoint) && frame.contains(rowPoint)) }
+        if id == reorder?.id, let slideX = reorder?.slideX {
+          frame.origin.x = slideX
+          cell.frame = frame
+          continue
+        }
 
         guard cell.frame != frame else { continue }
 
@@ -161,11 +159,11 @@ public final class TabStrip: NSView {
       }
     }
 
-    let reveal = selectionToReveal ?? (resized ? group.selection : nil)
+    updateHover()
 
-    if let reveal, let index = displayed.firstIndex(of: reveal), layout.viewportWidth > 0 {
+    if revealsSelection || resized, let index = displayed.firstIndex(where: { $0 == group.selection }), layout.viewportWidth > 0 {
       row.scrollToVisible(layout.frame(at: index, height: bounds.height))
-      selectionToReveal = nil
+      revealsSelection = false
     }
   }
 
@@ -174,19 +172,44 @@ public final class TabStrip: NSView {
 
     if let tracking { removeTrackingArea(tracking) }
 
-    let tracking = NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeInKeyWindow, .mouseEnteredAndExited], owner: self)
+    let tracking = NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeInKeyWindow, .mouseEnteredAndExited, .mouseMoved], owner: self)
     addTrackingArea(tracking)
     self.tracking = tracking
   }
 
-  public override func mouseExited(with event: NSEvent) { releaseWidths() }
+  public override func mouseEntered(with event: NSEvent) { updateHover() }
+
+  public override func mouseMoved(with event: NSEvent) { updateHover() }
+
+  public override func mouseExited(with event: NSEvent) {
+    releaseWidths()
+    updateHover()
+  }
+
+  func updateHover() {
+    guard let window, let rowLayout else { return }
+
+    let pointer = window.mouseLocationOutsideOfEventStream
+    let index = Int(floor(row.convert(pointer, from: nil).x / rowLayout.tabWidth))
+    var hovered: String?
+
+    if reorder == nil, scroll.frame.contains(convert(pointer, from: nil)), group.items.indices.contains(index) { hovered = group.items[index].id }
+
+    for (id, cell) in cells { cell.isHovered = id == hovered }
+  }
+
+  func requestClose(_ id: String, withPointer: Bool) {
+    if withPointer { heldLayout = rowLayout }
+
+    onAction(.close(id))
+  }
 
   func releaseWidths() {
     guard heldLayout != nil else { return }
 
     heldLayout = nil
-    animateLayout = true
-    selectionToReveal = group.selection
+    animatesNextLayout = true
+    revealsSelection = true
     needsLayout = true
   }
 
@@ -217,197 +240,5 @@ public final class TabStrip: NSView {
     for cell in cells.values { cell.isWindowActive = active }
   }
 
-  private func makeCell(_ id: String) -> TabCell {
-    let cell = TabCell()
-    cells[id] = cell
-    row.addSubview(cell)
-    cell.titleButton.onPress = { [weak self] in self?.onAction(.select(id)) }
-    cell.closeButton.onPress = { [weak self, weak cell] in
-      self?.requestClose(id, withPointer: cell?.closeButton.isTrackingMouse == true)
-    }
-    cell.onMiddleClick = { [weak self] in self?.requestClose(id, withPointer: true) }
-    cell.titleButton.onKey = { [weak self] event in self?.handleKey(event, for: id) ?? false }
-    cell.titleButton.menuProvider = { [weak self] in self?.menu(for: id) }
-    cell.closeButton.menuProvider = cell.titleButton.menuProvider
-    cell.pinButton.menuProvider = cell.titleButton.menuProvider
-    cell.pinButton.onPress = { [weak self] in self?.onAction(.togglePin(id)) }
-    cell.titleButton.onDrag = { [weak self, weak cell] event, start in
-      guard let self, let cell else { return }
-
-      beginReorder(id, event: event, start: start, from: cell)
-    }
-    return cell
-  }
-
-  private func requestClose(_ id: String, withPointer: Bool) {
-    if withPointer { heldLayout = rowLayout }
-
-    onAction(.close(id))
-  }
-
-  private func handleKey(_ event: NSEvent, for id: String) -> Bool {
-    let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-    guard flags.subtracting([.numericPad, .function, .capsLock]).isEmpty else { return false }
-    guard let index = order.firstIndex(of: id) else { return false }
-
-    let destination: Int
-
-    switch event.specialKey {
-    case .leftArrow: destination = max(0, index - 1)
-    case .rightArrow: destination = min(order.count - 1, index + 1)
-    case .home: destination = 0
-    case .end: destination = order.count - 1
-    default: return false
-    }
-
-    let next = order[destination]
-    onAction(.select(next))
-    window?.makeFirstResponder(cells[next]?.titleButton)
-    return true
-  }
-
-  private func menu(for id: String) -> NSMenu? {
-    guard let index = group.items.firstIndex(where: { $0.id == id }) else { return nil }
-
-    let item = group.items[index]
-    let menu = NSMenu()
-
-    if item.kind == .preview { menu.addItem(actionItem(String(localized: "Keep Tab Open", bundle: .module), .promote(id))) }
-
-    let pin = item.kind == .pinned ? String(localized: "Unpin Tab", bundle: .module) : String(localized: "Pin Tab", bundle: .module)
-    menu.addItem(actionItem(pin, .togglePin(id)))
-
-    if index > 0 {
-      menu.addItem(actionItem(String(localized: "Move Tab Left", bundle: .module), .move(id, before: order[index - 1])))
-    }
-
-    if index + 1 < order.count {
-      let before = index + 2 < order.count ? order[index + 2] : nil
-      menu.addItem(actionItem(String(localized: "Move Tab Right", bundle: .module), .move(id, before: before)))
-    }
-
-    menu.addItem(.separator())
-    menu.addItem(actionItem(String(localized: "Close Tab", bundle: .module), .close(id)))
-
-    if order.count > 1 { menu.addItem(actionItem(String(localized: "Close Other Tabs", bundle: .module), .closeOthers(id))) }
-
-    return menu
-  }
-
-  private func showOverflow() {
-    let menu = NSMenu()
-
-    for tab in group.items {
-      let item = actionItem(tab.title, .select(tab.id))
-      item.state = group.selection == tab.id ? .on : .off
-      menu.addItem(item)
-    }
-
-    menu.popUp(positioning: nil, at: NSPoint(x: 0, y: 0), in: overflow)
-  }
-
-  private func actionItem(_ title: String, _ action: TabAction) -> NSMenuItem {
-    let item = NSMenuItem(title: title, action: #selector(runMenuAction(_:)), keyEquivalent: "")
-    item.target = self
-    item.representedObject = action
-    return item
-  }
-
-  @objc private func runMenuAction(_ sender: NSMenuItem) {
-    if let action = sender.representedObject as? TabAction { onAction(action) }
-  }
-
-  private func beginReorder(_ id: String, event: NSEvent, start: NSPoint, from cell: TabCell) {
-    guard drag == nil, let index = order.firstIndex(of: id) else { return }
-
-    releaseWidths()
-    layoutSubtreeIfNeeded()
-
-    let grab = cell.convert(start, from: nil)
-    drag = Reorder(id: id, grabOffset: grab.x, index: index)
-    let pasteboard = NSPasteboardItem()
-    pasteboard.setString(id, forType: Self.dragType)
-    let item = NSDraggingItem(pasteboardWriter: pasteboard)
-    let image = NSImage(size: cell.bounds.size)
-
-    if let bitmap = cell.bitmapImageRepForCachingDisplay(in: cell.bounds) {
-      cell.cacheDisplay(in: cell.bounds, to: bitmap)
-      image.addRepresentation(bitmap)
-    }
-
-    let point = convert(event.locationInWindow, from: nil)
-    item.setDraggingFrame(NSRect(origin: NSPoint(x: point.x - grab.x, y: point.y - grab.y), size: cell.bounds.size), contents: image)
-    let session = beginDraggingSession(with: [item], event: event, source: self)
-    session.animatesToStartingPositionsOnCancelOrFail = false
-    cell.isHidden = true
-  }
-
-  private func dropIndex(_ sender: any NSDraggingInfo) -> Int? {
-    guard let drag, let rowLayout else { return nil }
-
-    let point = row.convert(sender.draggingLocation, from: nil)
-    let center = point.x - drag.grabOffset + rowLayout.tabWidth / 2
-    return rowLayout.index(at: center, count: order.count)
-  }
-
-  private func updateDrag(_ sender: any NSDraggingInfo) -> NSDragOperation {
-    guard sender.draggingSource as? TabStrip === self, drag != nil else { return [] }
-
-    let clip = scroll.contentView
-    let point = convert(sender.draggingLocation, from: nil)
-    let direction: CGFloat = point.x < scroll.frame.minX + 18 ? -1 : point.x > scroll.frame.maxX - 18 ? 1 : 0
-
-    if direction != 0 {
-      let maximum = max(0, row.bounds.width - clip.bounds.width)
-      let offset = min(maximum, max(0, clip.bounds.minX + direction * 10))
-      clip.scroll(to: NSPoint(x: offset, y: 0))
-      scroll.reflectScrolledClipView(clip)
-    }
-
-    if let index = dropIndex(sender), drag?.index != index {
-      drag?.index = index
-      animateLayout = true
-      needsLayout = true
-    }
-
-    return .move
-  }
-
-  public override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation { updateDrag(sender) }
-  public override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation { updateDrag(sender) }
-
-  public override func draggingExited(_ sender: (any NSDraggingInfo)?) {
-    guard let drag, let index = order.firstIndex(of: drag.id) else { return }
-
-    self.drag?.index = index
-    animateLayout = true
-    needsLayout = true
-  }
-
-  public override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-    guard sender.draggingSource as? TabStrip === self, let drag, let index = dropIndex(sender) else { return false }
-
-    let otherTabs = order.filter { $0 != drag.id }
-    let before = otherTabs.indices.contains(index) ? otherTabs[index] : nil
-    onAction(.move(drag.id, before: before))
-    return true
-  }
-}
-
-extension TabStrip: NSDraggingSource {
-  public func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-    context == .withinApplication ? .move : []
-  }
-
-  public func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
-    guard let drag else { return }
-
-    self.drag = nil
-    cells[drag.id]?.isHidden = false
-
-    if operation == .move { onAction(.select(drag.id)) }
-
-    animateLayout = true
-    needsLayout = true
-  }
+  @objc private func newTabPressed() { onNewTab() }
 }

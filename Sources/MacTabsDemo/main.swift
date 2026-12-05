@@ -2,12 +2,11 @@ import AppKit
 import MacTabs
 
 @MainActor
-final class Demo: NSObject, NSApplicationDelegate {
+final class Demo: NSObject, NSApplicationDelegate, NSMenuItemValidation {
   private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 370), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
   private let strip = TabStrip()
   private let files = DemoFiles()
   private let selection = NSTextField(labelWithString: "")
-  private var tabs = TabGroup()
   private var count = 0
 
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -19,11 +18,12 @@ final class Demo: NSObject, NSApplicationDelegate {
 
     let content = NSLayoutGuide()
     root.addLayoutGuide(content)
-    window.title = "MacTabs Demo"
+    window.title = String(localized: .appName)
     window.contentView = root
     window.contentMinSize = NSSize(width: 330, height: 224)
-    strip.onAction = { [weak self] in self?.perform($0) }
-    files.onOpen = { [weak self] name, preview in self?.openFile(name, preview: preview) }
+    strip.onAction = { [weak self] action in self?.update { $0.apply(action) } }
+    strip.onNewTab = { [weak self] in self?.newTab() }
+    files.onOpen = { [weak self] name, preview in self?.update { $0.open(.init(id: name, title: name, icon: .symbol("doc")), preview: preview) } }
     selection.font = .systemFont(ofSize: 19, weight: .medium)
     selection.lineBreakMode = .byTruncatingMiddle
 
@@ -57,18 +57,20 @@ final class Demo: NSObject, NSApplicationDelegate {
     ])
 
     let examples = [
-      TabItem(id: "overview", title: "Overview", symbol: "square.grid.2x2"),
-      TabItem(id: "sessions", title: "Sessions", symbol: "bubble.left.and.bubble.right"),
-      TabItem(id: "app", title: "AppDelegate.swift", symbol: "swift"),
-      TabItem(id: "viewer", title: "Viewer.swift", symbol: "swift"),
-      TabItem(id: "notes", title: "Notes.md", symbol: "doc.text"),
-      TabItem(id: "build", title: "Build Log", symbol: "terminal")
+      TabItem(id: "overview", title: "Overview", icon: .symbol("square.grid.2x2")),
+      TabItem(id: "sessions", title: "Sessions", icon: .symbol("bubble.left.and.bubble.right")),
+      TabItem(id: "app", title: "AppDelegate.swift", icon: .symbol("swift")),
+      TabItem(id: "viewer", title: "Viewer.swift", icon: .symbol("swift")),
+      TabItem(id: "notes", title: "Notes.md", icon: .symbol("doc.text")),
+      TabItem(id: "build", title: "Build Log", icon: .symbol("terminal"))
     ]
 
-    for example in examples { tabs.open(example, selecting: false) }
+    update { tabs in
+      for example in examples { tabs.open(example, selecting: false) }
 
-    tabs.select("viewer")
-    render()
+      tabs.select("viewer")
+    }
+
     installMenu()
     window.center()
     window.makeKeyAndOrderFront(nil)
@@ -77,52 +79,81 @@ final class Demo: NSObject, NSApplicationDelegate {
 
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
-  private func openFile(_ name: String, preview: Bool) {
-    tabs.open(.init(id: name, title: name, symbol: "doc", kind: preview ? .preview : .regular))
-    render()
+  func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    let tabs = strip.group
+    let index = tabs.items.firstIndex { $0.id == tabs.selection }
+
+    switch item.action {
+    case #selector(closeTab): return tabs.selected?.isPinned != true
+    case #selector(moveTabLeft): return index.map { $0 > 0 } ?? false
+    case #selector(moveTabRight): return index.map { $0 + 1 < tabs.items.count } ?? false
+    case #selector(showPreviousTab), #selector(showNextTab): return tabs.items.count > 1 && index != nil
+    case #selector(togglePin):
+      item.title = String(localized: tabs.selected?.isPinned == true ? .menuWindowUnpinTab : .menuWindowPinTab)
+      return index != nil
+    default: return true
+    }
   }
 
-  @objc private func newTab() { perform(.newTab) }
+  private func update(_ change: (inout TabGroup) -> Void) {
+    change(&strip.group)
+    selection.stringValue = strip.group.selected?.title ?? String(localized: .contentEmpty)
+  }
+
+  private func moveSelectedTab(by offset: Int) {
+    guard let id = strip.group.selection, let index = strip.group.items.firstIndex(where: { $0.id == id }) else { return }
+
+    update { $0.move(id, to: index + offset) }
+  }
+
+  @objc private func newTab() {
+    count += 1
+    update { $0.open(.init(id: "tab-\(count)", title: String(localized: .contentUntitled(number: count)), icon: .symbol("doc.text"))) }
+  }
 
   @objc private func closeTab() {
-    guard let id = tabs.selection else { return window.performClose(nil) }
+    guard strip.group.selection != nil else { return window.performClose(nil) }
 
-    perform(.close(id))
+    update { $0.closeSelected() }
   }
 
-  private func perform(_ action: TabAction) {
-    switch action {
-    case .newTab:
-      count += 1
-      tabs.open(.init(id: "tab-\(count)", title: "Untitled \(count)", symbol: "doc.text"))
-    case .select(let id): tabs.select(id)
-    case .close(let id): tabs.close(id)
-    case .closeOthers(let id): tabs.closeOthers(keeping: id)
-    case .togglePin(let id): tabs.setPinned(tabs.items.first { $0.id == id }?.kind != .pinned, for: id)
-    case .promote(let id): tabs.promote(id)
-    case .move(let id, let before): tabs.move(id, before: before)
-    }
+  @objc private func showPreviousTab() { update { $0.cycle(-1) } }
 
-    render()
-  }
+  @objc private func showNextTab() { update { $0.cycle(1) } }
 
-  private func render() {
-    strip.render(tabs)
-    selection.stringValue = tabs.selected?.title ?? "No Tab Selected"
+  @objc private func moveTabLeft() { moveSelectedTab(by: -1) }
+
+  @objc private func moveTabRight() { moveSelectedTab(by: 1) }
+
+  @objc private func togglePin() {
+    guard let id = strip.group.selection else { return }
+
+    update { $0.apply(.togglePin(id)) }
   }
 
   private func installMenu() {
     let main = NSMenu()
     let app = NSMenuItem()
     let file = NSMenuItem()
-    app.submenu = NSMenu(title: "MacTabs Demo")
-    file.submenu = NSMenu(title: "File")
-    app.submenu?.addItem(withTitle: "Quit MacTabs Demo", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-    file.submenu?.addItem(withTitle: "New Tab", action: #selector(newTab), keyEquivalent: "t").target = self
-    file.submenu?.addItem(withTitle: "Close Tab", action: #selector(closeTab), keyEquivalent: "w").target = self
+    let windowItem = NSMenuItem()
+    let windowMenu = NSMenu(title: String(localized: .menuWindow))
+    app.submenu = NSMenu(title: String(localized: .appName))
+    file.submenu = NSMenu(title: String(localized: .menuFile))
+    windowItem.submenu = windowMenu
+    app.submenu?.addItem(withTitle: String(localized: .menuAppQuit), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    file.submenu?.addItem(withTitle: String(localized: .menuFileNewTab), action: #selector(newTab), keyEquivalent: "t").target = self
+    file.submenu?.addItem(withTitle: String(localized: .menuFileCloseTab), action: #selector(closeTab), keyEquivalent: "w").target = self
+    windowMenu.addItem(withTitle: String(localized: .menuWindowPreviousTab), action: #selector(showPreviousTab), keyEquivalent: "{").target = self
+    windowMenu.addItem(withTitle: String(localized: .menuWindowNextTab), action: #selector(showNextTab), keyEquivalent: "}").target = self
+    windowMenu.addItem(.separator())
+    windowMenu.addItem(withTitle: String(localized: .menuWindowPinTab), action: #selector(togglePin), keyEquivalent: "").target = self
+    windowMenu.addItem(withTitle: String(localized: .menuWindowMoveTabLeft), action: #selector(moveTabLeft), keyEquivalent: "").target = self
+    windowMenu.addItem(withTitle: String(localized: .menuWindowMoveTabRight), action: #selector(moveTabRight), keyEquivalent: "").target = self
     main.addItem(app)
     main.addItem(file)
+    main.addItem(windowItem)
     NSApp.mainMenu = main
+    NSApp.windowsMenu = windowMenu
   }
 }
 

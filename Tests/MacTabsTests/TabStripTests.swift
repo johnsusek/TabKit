@@ -4,214 +4,252 @@ import Testing
 
 @MainActor
 @Suite struct TabStripTests {
-  @Test func narrowStripScrollsSelectedTabIntoView() throws {
+  private func makeStrip(width: CGFloat, tabs ids: [String], showsNewTab: Bool = false) -> TabStrip {
     let strip = TabStrip()
-    strip.frame = NSRect(x: 0, y: 0, width: 185, height: TabStrip.height)
-    var group = TabGroup()
+    strip.showsNewTab = showsNewTab
+    strip.frame = NSRect(x: 0, y: 0, width: width, height: TabStrip.height)
+    strip.onAction = { [weak strip] in strip?.group.apply($0) }
 
-    for index in 1...6 { group.open(.init(id: "tab-\(index)", title: "Document \(index)")) }
+    for id in ids { strip.group.open(.init(id: id, title: id, icon: .symbol("doc"))) }
 
-    strip.render(group)
     strip.layoutSubtreeIfNeeded()
-
-    let scroll = try #require(strip.subviews.compactMap { $0 as? NSScrollView }.first)
-    let selected = try #require(strip.accessibilityTabs()?.last as? NSButton)
-    let cell = try #require(selected.superview)
-    #expect(cell.frame.width == 190)
-    #expect(scroll.documentVisibleRect.intersects(cell.frame))
-    #expect(scroll.documentVisibleRect.minX > 0)
-    #expect(strip.accessibilitySelectedChildren()?.count == 1)
+    return strip
   }
 
-  @Test func middleClickClosesTheTabAndHoldsWidthsUntilThePointerLeaves() throws {
-    let strip = TabStrip()
-    strip.showsNewTab = false
-    strip.frame = NSRect(x: 0, y: 0, width: 600, height: TabStrip.height)
-    var group = TabGroup()
-    group.open(.init(id: "first", title: "One"))
-    group.open(.init(id: "middle", title: "A much longer document name"))
-    group.open(.init(id: "last", title: "Three"))
-    strip.onAction = { [weak strip] action in
-      guard case .close(let id) = action else { return }
-
-      group.close(id)
-      strip?.render(group)
-    }
-
-    strip.render(group)
+  private func frames(_ strip: TabStrip) -> [CGFloat] {
     strip.layoutSubtreeIfNeeded()
-    let cells = strip.accessibilityTabs()?.compactMap { ($0 as? NSButton)?.superview } ?? []
-    #expect(cells.map { $0.frame.width } == [200, 200, 200])
+    return strip.group.items.compactMap { strip.cells[$0.id]?.frame.minX }
+  }
 
-    let title = try #require(strip.accessibilityTabs()?[1] as? NSButton)
-    let inside = NSPoint(x: 300, y: 15)
-    let outside = NSPoint(x: 500, y: 15)
-    let down = try mouseEvent(.otherMouseDown, at: inside)
-    title.otherMouseDown(with: down)
-    title.otherMouseUp(with: try mouseEvent(.otherMouseUp, at: outside))
-    #expect(group.items.map(\.id) == ["first", "middle", "last"])
+  @Test func narrowStripScrollsTheSelectedTabIntoView() throws {
+    let strip = makeStrip(width: 185, tabs: (1...6).map { "tab-\($0)" }, showsNewTab: true)
+    let cell = try #require(strip.cells["tab-6"])
+    #expect(cell.frame.width == TabRowLayout.minimumTabWidth)
+    #expect(strip.scroll.documentVisibleRect.intersects(cell.frame))
+    #expect(strip.scroll.documentVisibleRect.minX > 0)
+    #expect(!strip.overflow.isHidden)
+  }
 
-    title.otherMouseDown(with: down)
-    title.otherMouseUp(with: try mouseEvent(.otherMouseUp, at: inside))
+  @Test func closingTabsRemovesTheirCellsAndTheOverflowButton() {
+    let strip = makeStrip(width: TabRowLayout.minimumTabWidth, tabs: ["first", "second"])
+    #expect(!strip.overflow.isHidden)
+
+    strip.group.close("second")
     strip.layoutSubtreeIfNeeded()
-    #expect(group.items.map(\.id) == ["first", "last"])
-    let last = try #require(cells.last)
-    #expect(last.frame.minX == 200)
+    #expect(strip.overflow.isHidden)
+    #expect(strip.scroll.frame.width == strip.frame.width)
+    #expect(strip.cells.keys.sorted() == ["first"])
+    #expect(strip.accessibilityTabs()?.count == 1)
+  }
+
+  @Test func closingWithThePointerHoldsWidthsUntilThePointerLeaves() throws {
+    let strip = makeStrip(width: 600, tabs: ["first", "middle", "last"])
+    let last = try #require(strip.cells["last"])
+    #expect(frames(strip) == [0, 200, 400])
+
+    strip.requestClose("middle", withPointer: true)
+    #expect(strip.group.items.map(\.id) == ["first", "last"])
+    #expect(frames(strip) == [0, 200])
     #expect(last.frame.width == 200)
 
     strip.releaseWidths()
-    strip.layoutSubtreeIfNeeded()
-    #expect(last.frame.minX == 300)
+    #expect(frames(strip) == [0, 300])
     #expect(last.frame.width == 300)
   }
 
-  private func mouseEvent(_ type: NSEvent.EventType, at location: NSPoint) throws -> NSEvent {
-    let event = try #require(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-    let cgEvent = try #require(event.cgEvent)
-    cgEvent.setIntegerValueField(.mouseEventButtonNumber, value: Int64(CGMouseButton.center.rawValue))
-    return try #require(NSEvent(cgEvent: cgEvent))
+  @Test func closingWithoutThePointerResizesAtOnce() {
+    let strip = makeStrip(width: 600, tabs: ["first", "middle", "last"])
+    strip.requestClose("middle", withPointer: false)
+    #expect(frames(strip) == [0, 300])
   }
 
-  @Test func hoverRevealsControlsWithoutMovingTheTitle() {
-    let cell = TabCell()
-    cell.frame = NSRect(x: 0, y: 0, width: TabRowLayout.minimumTabWidth, height: TabStrip.height)
-    cell.apply(.init(id: "file", title: "net.example.background.agent", symbol: "tablecells"), selected: false, active: true)
+  @Test func onlyAMiddleClickThatEndsOnTheTabClosesIt() throws {
+    _ = NSApplication.shared
+    let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 600, height: TabStrip.height), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let strip = makeStrip(width: 600, tabs: ["first", "middle", "last"])
+    window.contentView = strip
+    strip.layoutSubtreeIfNeeded()
+
+    func click(button: Int, downAt down: CGFloat, upAt up: CGFloat) throws {
+      let target = try #require(strip.hitTest(NSPoint(x: down, y: 15)))
+
+      for (type, position) in [(NSEvent.EventType.otherMouseDown, down), (.otherMouseUp, up)] {
+        let event = try #require(NSEvent.mouseEvent(with: type, location: NSPoint(x: position, y: 15), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let cgEvent = try #require(event.cgEvent)
+        cgEvent.setIntegerValueField(.mouseEventButtonNumber, value: Int64(button))
+        let converted = try #require(NSEvent(cgEvent: cgEvent))
+
+        if type == .otherMouseDown { target.otherMouseDown(with: converted) } else { target.otherMouseUp(with: converted) }
+      }
+    }
+
+    try click(button: 3, downAt: 300, upAt: 300)
+    try click(button: 2, downAt: 300, upAt: 500)
+    #expect(strip.group.items.map(\.id) == ["first", "middle", "last"])
+
+    try click(button: 2, downAt: 300, upAt: 300)
+    #expect(strip.group.items.map(\.id) == ["first", "last"])
+  }
+
+  @Test func hoverRevealsCloseAndPinWithoutMovingTheTitle() throws {
+    let strip = makeStrip(width: 600, tabs: ["first", "second"])
+    let cell = try #require(strip.cells["first"])
+    cell.isWindowActive = true
     cell.layoutSubtreeIfNeeded()
-    let titleFrame = cell.titleLabel.frame
+    let title = cell.titleLabel.frame
     #expect(cell.closeButton.isHidden)
     #expect(cell.pinButton.isHidden)
 
-    cell.updateHover(true)
+    cell.isHovered = true
     cell.layoutSubtreeIfNeeded()
     #expect(!cell.closeButton.isHidden)
     #expect(!cell.pinButton.isHidden)
-    #expect(cell.titleLabel.frame == titleFrame)
-    #expect(cell.titleButton.frame.width == 142)
-    #expect(cell.closeButton.frame.maxX <= cell.titleButton.frame.minX)
-    #expect(cell.pinButton.frame.minX >= cell.titleButton.frame.maxX)
+    #expect(cell.titleLabel.frame == title)
+    #expect(cell.closeButton.frame.maxX <= cell.convert(title, from: cell.titleLabel.superview).minX)
+    #expect(cell.pinButton.frame.minX >= cell.convert(title, from: cell.titleLabel.superview).maxX)
 
-    cell.apply(.init(id: "file", title: "File", kind: .pinned), selected: true, active: true)
-    cell.updateHover(false)
+    cell.isWindowActive = false
     #expect(cell.closeButton.isHidden)
+  }
+
+  @Test func aPinnedTabShowsItsPinWithoutHover() throws {
+    let strip = makeStrip(width: 600, tabs: ["first", "second"])
+    strip.group.setPinned(true, for: "first")
+    let cell = try #require(strip.cells["first"])
     #expect(!cell.pinButton.isHidden)
+    #expect(cell.closeButton.isHidden)
   }
 
-  @Test func selectionUsesNativeGlassOverOneTrack() throws {
-    let strip = TabStrip()
-    strip.frame = NSRect(x: 0, y: 0, width: 480, height: TabStrip.height)
-    var group = TabGroup()
-    group.open(.init(id: "first", title: "First"))
-    group.open(.init(id: "second", title: "Second"))
-    strip.render(group)
+  @Test func keyboardFocusRevealsTheControls() throws {
+    _ = NSApplication.shared
+    let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 600, height: TabStrip.height), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let strip = makeStrip(width: 600, tabs: ["first", "second"])
+    window.contentView = strip
+    let cell = try #require(strip.cells["first"])
+    cell.isWindowActive = true
+    #expect(cell.closeButton.isHidden)
+
+    #expect(window.makeFirstResponder(cell))
+    #expect(!cell.closeButton.isHidden)
+
+    #expect(window.makeFirstResponder(cell.pinButton))
+    #expect(!cell.closeButton.isHidden)
+
+    #expect(window.makeFirstResponder(nil))
+    #expect(cell.closeButton.isHidden)
+  }
+
+  @Test func arrowKeysSelectTheNeighborAndStopAtTheEnds() throws {
+    let strip = makeStrip(width: 600, tabs: ["first", "second", "third"])
+
+    func press(_ key: Int, on id: String) throws -> Bool {
+      let characters = String(try #require(UnicodeScalar(key)))
+      let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.numericPad, .function], timestamp: 0, windowNumber: 0, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 0))
+      return strip.handleKey(event, for: id)
+    }
+
+    #expect(try press(NSLeftArrowFunctionKey, on: "third"))
+    #expect(strip.group.selection == "second")
+
+    #expect(try press(NSHomeFunctionKey, on: "second"))
+    #expect(strip.group.selection == "first")
+
+    #expect(try press(NSLeftArrowFunctionKey, on: "first"))
+    #expect(strip.group.selection == "first")
+
+    #expect(try press(NSEndFunctionKey, on: "first"))
+    #expect(strip.group.selection == "third")
+    #expect(try !press(NSUpArrowFunctionKey, on: "third"))
+  }
+
+  @Test func contextMenuOffersWhatAppliesToTheTab() {
+    let strip = makeStrip(width: 800, tabs: ["first", "second"])
+    strip.group.open(.init(id: "preview", title: "Preview"), preview: true)
+
+    func actions(_ id: String) -> [TabAction] {
+      strip.contextMenu(for: id)?.items.compactMap { $0.representedObject as? TabAction } ?? []
+    }
+
+    #expect(actions("first") == [.togglePin("first"), .move("first", to: 1), .close("first"), .closeOthers("first")])
+    #expect(actions("second") == [.togglePin("second"), .move("second", to: 0), .move("second", to: 2), .close("second"), .closeOthers("second")])
+    #expect(actions("preview") == [.promote("preview"), .togglePin("preview"), .move("preview", to: 1), .close("preview"), .closeOthers("preview")])
+    #expect(strip.contextMenu(for: "missing") == nil)
+  }
+
+  @Test func dividersSeparateTabsExceptBesideTheSelection() {
+    let strip = makeStrip(width: 800, tabs: ["first", "second", "third", "fourth"])
+    strip.group.select("second")
     strip.layoutSubtreeIfNeeded()
-
-    let track = try #require(strip.subviews.compactMap { $0 as? NSBox }.first)
-    let cells = try #require(strip.accessibilityTabs()?.compactMap { ($0 as? NSButton)?.superview })
-    let glass = cells.compactMap { $0.subviews.compactMap { $0 as? NSGlassEffectView }.first }
-    #expect(!track.isHidden)
-    #expect(track.fillColor == .systemFill)
-    #expect(track.frame.minX == strip.bounds.minX)
-    #expect(track.frame.height == strip.bounds.height - 2 * TabStrip.trackVerticalInset)
-    #expect(glass.map(\.isHidden) == [true, false])
-    #expect(glass.last?.style == .regular)
-
-    group.select("first")
-    strip.render(group)
-    #expect(glass.map(\.isHidden) == [false, true])
-
-    strip.render(TabGroup())
-    strip.layoutSubtreeIfNeeded()
-    #expect(track.isHidden)
+    #expect(strip.group.items.map { strip.cells[$0.id]?.showsLeadingDivider } == [false, false, false, true])
   }
 
-  @Test func iconAndTitleHaveASixPointGapAndCenterAsAGroup() {
-    let cell = TabCell()
-    cell.frame = NSRect(x: 0, y: 0, width: 200, height: TabStrip.height)
-    cell.apply(.init(id: "file", title: "File", symbol: "doc"), selected: true, active: true)
-    cell.layoutSubtreeIfNeeded()
+  @Test func aPreviewTitleIsItalicUntilPromoted() throws {
+    let strip = makeStrip(width: 600, tabs: [])
+    strip.group.open(.init(id: "file", title: "File"), preview: true)
+    let cell = try #require(strip.cells["file"])
+    #expect(cell.titleLabel.font?.fontDescriptor.symbolicTraits.contains(.italic) == true)
 
-    let icon = cell.convert(cell.titleIcon.alignmentRect(forFrame: cell.titleIcon.frame), from: cell.titleIcon.superview)
-    let title = cell.convert(cell.titleLabel.alignmentRect(forFrame: cell.titleLabel.frame), from: cell.titleLabel.superview)
-    #expect(abs(title.minX - icon.maxX - 6) < 0.5)
-    #expect(abs(icon.union(title).midX - cell.bounds.midX) <= 0.5)
+    strip.group.promote("file")
+    #expect(cell.titleLabel.font?.fontDescriptor.symbolicTraits.contains(.italic) == false)
   }
 
-  @Test func tabTitleIsExposedAsOneAccessibilityElement() {
-    let cell = TabCell()
-    cell.apply(.init(id: "file", title: "File", symbol: "doc"), selected: true, active: true)
-
-    let children = cell.accessibilityChildren()?.compactMap { $0 as? NSView }
-    #expect(children == [cell.titleButton])
-    #expect(cell.titleButton.accessibilityLabel() == "File")
-
-    cell.updateHover(true)
-    #expect(cell.accessibilityChildren()?.compactMap { $0 as? NSView } == [cell.titleButton, cell.closeButton, cell.pinButton])
-  }
-
-  @Test func inactiveTabDimsItsTitleAndIconTogether() {
-    let cell = TabCell()
-    let item = TabItem(id: "file", title: "File", symbol: "doc", kind: .pinned)
-
-    cell.apply(item, selected: true, active: true)
-    #expect(cell.titleIcon.image?.isTemplate == true)
-    #expect(cell.titleIcon.contentTintColor == .labelColor)
+  @Test func anInactiveWindowDimsTitleAndIconTogether() throws {
+    let strip = makeStrip(width: 600, tabs: ["first", "second"])
+    let cell = try #require(strip.cells["second"])
+    cell.isWindowActive = true
     #expect(cell.titleLabel.textColor == .labelColor)
+    #expect(cell.titleIcon.contentTintColor == .labelColor)
 
     cell.isWindowActive = false
     #expect(cell.titleLabel.textColor == .tertiaryLabelColor)
     #expect(cell.titleIcon.contentTintColor == .tertiaryLabelColor)
-
-    cell.apply(item, selected: false, active: false)
-    #expect(cell.titleLabel.textColor == .quaternaryLabelColor)
-    #expect(cell.titleIcon.contentTintColor == .quaternaryLabelColor)
-    #expect(cell.pinButton.contentTintColor == .quaternaryLabelColor)
   }
 
-  @Test func dragCrossesSlotsAtTheMidpointBetweenTabCenters() {
-    let layout = TabRowLayout(availableWidth: 600, tabCount: 3, overflowControlWidth: 28)
-    #expect(layout.index(at: -10, count: 3) == 0)
-    #expect(layout.index(at: 199, count: 3) == 0)
-    #expect(layout.index(at: 201, count: 3) == 1)
-    #expect(layout.index(at: 401, count: 3) == 2)
-    #expect(layout.index(at: 700, count: 3) == 2)
+  @Test func accessibilityExposesTabsAndTheirVisibleControls() throws {
+    let strip = makeStrip(width: 600, tabs: ["first", "second"])
+    let cell = try #require(strip.cells["second"])
+    #expect(strip.accessibilityTabs()?.count == 2)
+    #expect(strip.accessibilitySelectedChildren()?.first as? TabCell === cell)
+    #expect(cell.accessibilityLabel() == "second")
+    #expect(cell.accessibilityChildren()?.contains { $0 as? NSView === cell.closeButton } == false)
+
+    cell.isWindowActive = true
+    cell.isHovered = true
+    #expect(cell.accessibilityChildren()?.contains { $0 as? NSView === cell.closeButton } == true)
+    #expect(cell.accessibilityChildren()?.contains { $0 as? NSView === cell.pinButton } == true)
   }
 
-  @Test func previewTitleBecomesUprightAfterPromotion() throws {
-    let strip = TabStrip()
-    var group = TabGroup()
-    group.open(.init(id: "file", title: "File", kind: .preview))
-    strip.render(group)
-
-    let button = try #require(strip.accessibilityTabs()?.first as? NSButton)
-    let cell = try #require(button.superview as? TabCell)
-    let previewFont = try #require(cell.titleLabel.font)
-    #expect(previewFont.fontDescriptor.symbolicTraits.contains(.italic))
-
-    group.promote("file")
-    strip.render(group)
-
-    let fullFont = try #require(cell.titleLabel.font)
-    #expect(!fullFont.fontDescriptor.symbolicTraits.contains(.italic))
+  @Test func aSlidingTabFollowsThePointerWhileItsSlotStaysOpen() throws {
+    let strip = makeStrip(width: 600, tabs: ["first", "second", "third"])
+    strip.reorder = Reorder(id: "third", grabOffset: 0, index: 0, slideX: 37)
+    strip.needsLayout = true
+    #expect(frames(strip) == [200, 400, 37])
+    #expect(strip.cells["first"]?.showsLeadingDivider == true)
   }
 
-  @Test func closingTabsRemovesTheirViewsAndTheOverflowButton() throws {
-    let strip = TabStrip()
-    strip.showsNewTab = false
-    strip.frame = NSRect(x: 0, y: 0, width: TabRowLayout.minimumTabWidth, height: TabStrip.height)
-    var group = TabGroup()
-    group.open(.init(id: "first", title: "First"))
-    group.open(.init(id: "preview", title: "Preview", kind: .preview))
-
-    strip.render(group)
+  @Test func aTornOffTabClosesItsSlotUntilItComesBack() {
+    let strip = makeStrip(width: 600, tabs: ["first", "second", "third"])
+    strip.reorder = Reorder(id: "first", grabOffset: 0)
+    strip.needsLayout = true
     strip.layoutSubtreeIfNeeded()
+    #expect(strip.cells["second"]?.frame.minX == 0)
+    #expect(strip.cells["third"]?.frame.minX == 200)
 
-    let scroll = try #require(strip.subviews.compactMap { $0 as? NSScrollView }.first)
-    #expect(scroll.frame.width < strip.frame.width)
-
-    group.close("preview")
-    strip.render(group)
+    strip.reorder?.index = 1
+    strip.needsLayout = true
     strip.layoutSubtreeIfNeeded()
-    #expect(scroll.frame.width == strip.frame.width)
-    #expect(strip.accessibilityTabs()?.count == 1)
+    #expect(strip.cells["second"]?.frame.minX == 0)
+    #expect(strip.cells["third"]?.frame.minX == 400)
+  }
+
+  @Test func theDragImageIsACapsuleNoWiderThanTheTab() throws {
+    let strip = makeStrip(width: 600, tabs: ["first", "a much longer document name that will not fit inside one tab.swift"])
+    let short = try #require(strip.cells["first"]).dragImage()
+    let long = try #require(strip.cells.values.first { $0.id != "first" }).dragImage()
+    #expect(short.size.height == 24)
+    #expect(short.size.width < 100)
+    #expect(long.size.width <= 300)
   }
 }

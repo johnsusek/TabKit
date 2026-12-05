@@ -1,25 +1,23 @@
 import AppKit
 
-@MainActor
-final class TabCell: NSView {
+final class TabCell: StripButton {
   private static let controlSpace: CGFloat = 24
+  private static let iconSize: CGFloat = 14
 
-  var onMiddleClick: () -> Void = {}
-
-  let titleButton = StripButton()
+  let id: String
   let titleIcon = NSImageView()
   let titleLabel = NSTextField(labelWithString: "")
-  let closeButton = StripButton(symbol: "xmark", label: String(localized: "Close Tab", bundle: .module))
+  let closeButton = StripButton(symbol: "xmark", label: String(localized: .tabClose))
   let pinButton = StripButton()
 
+  private weak var strip: TabStrip?
   private let selectionGlass = SelectionGlass()
   private let divider = NSBox()
   private let titleStack = NSStackView()
   private var item: TabItem?
+  private var isPreview = false
   private var selected = false
-  private var isHovered = false
   private var middleButtonIsDown = false
-  private var tracking: NSTrackingArea?
 
   var showsLeadingDivider: Bool {
     get { !divider.isHidden }
@@ -32,8 +30,20 @@ final class TabCell: NSView {
     }
   }
 
-  init() {
-    super.init(frame: .zero)
+  var isHovered = false {
+    didSet {
+      if oldValue != isHovered { updateAppearance() }
+    }
+  }
+
+  init(id: String, strip: TabStrip? = nil) {
+    self.id = id
+    self.strip = strip
+    super.init()
+    title = ""
+    target = self
+    action = #selector(pressed)
+    setAccessibilityRole(.radioButton)
 
     selectionGlass.contentView = NSView()
     selectionGlass.isHidden = true
@@ -58,57 +68,62 @@ final class TabCell: NSView {
     titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     addSubview(titleStack)
 
-    titleButton.title = ""
-    titleButton.setAccessibilityRole(.radioButton)
-    titleButton.translatesAutoresizingMaskIntoConstraints = false
+    closeButton.target = self
+    closeButton.action = #selector(closePressed)
+    pinButton.target = self
+    pinButton.action = #selector(pinPressed)
 
-    for button in [titleButton, closeButton, pinButton] {
+    for button in [self, closeButton, pinButton] {
       button.onFocusChange = { [weak self] in self?.updateAppearance() }
-      addSubview(button)
     }
 
+    addSubview(closeButton)
+    addSubview(pinButton)
+
     NSLayoutConstraint.activate([
-      titleButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.controlSpace),
-      titleButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.controlSpace),
-      titleButton.topAnchor.constraint(equalTo: topAnchor),
-      titleButton.bottomAnchor.constraint(equalTo: bottomAnchor),
-      titleStack.centerXAnchor.constraint(equalTo: titleButton.centerXAnchor),
-      titleStack.centerYAnchor.constraint(equalTo: titleButton.centerYAnchor),
-      titleStack.widthAnchor.constraint(lessThanOrEqualTo: titleButton.widthAnchor)
+      titleStack.centerXAnchor.constraint(equalTo: centerXAnchor),
+      titleStack.centerYAnchor.constraint(equalTo: centerYAnchor),
+      titleStack.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -2 * Self.controlSpace)
     ])
   }
 
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError() }
-
   override func accessibilityChildren() -> [Any]? {
-    [titleButton, closeButton, pinButton].filter { !$0.isHidden }
+    (super.accessibilityChildren() ?? []) + [closeButton, pinButton].filter { !$0.isHidden }
   }
 
-  func apply(_ item: TabItem, selected: Bool, active: Bool) {
+  func apply(_ item: TabItem, isPreview: Bool, selected: Bool, active: Bool) {
+    if self.item == nil || self.item?.icon != item.icon {
+      switch item.icon {
+      case .symbol(let name):
+        titleIcon.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+          .withSymbolConfiguration(.init(pointSize: 11, weight: .regular))
+        titleIcon.image?.isTemplate = true
+      case .image(let image):
+        let scale = min(1, Self.iconSize / max(image.size.width, image.size.height, 1))
+        titleIcon.image = image.copy() as? NSImage
+        titleIcon.image?.size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
+      case nil: titleIcon.image = nil
+      }
+
+      titleIcon.isHidden = titleIcon.image == nil
+    }
+
     self.item = item
+    self.isPreview = isPreview
     self.selected = selected
     isWindowActive = active
-    titleButton.toolTip = item.title
-    titleButton.setAccessibilityLabel(item.title)
-    titleButton.setAccessibilitySelected(selected)
+    toolTip = item.title
+    setAccessibilityLabel(item.title)
+    setAccessibilitySelected(selected)
     titleLabel.stringValue = item.title
-    titleIcon.image = item.symbol.flatMap {
-      NSImage(systemSymbolName: $0, accessibilityDescription: nil)?
-        .withSymbolConfiguration(.init(pointSize: 11, weight: .regular))
-    }
-    titleIcon.image?.isTemplate = true
-    titleIcon.isHidden = titleIcon.image == nil
+    pinButton.setSymbol(item.isPinned ? "pin.fill" : "pin", label: String(localized: item.isPinned ? .tabUnpin : .tabPin), pointSize: 9)
 
-    let isPinned = item.kind == .pinned
-    pinButton.setSymbol(isPinned ? "pin.fill" : "pin", label: isPinned ? String(localized: "Unpin Tab", bundle: .module) : String(localized: "Pin Tab", bundle: .module), pointSize: 9)
+    var help: String?
 
-    switch item.kind {
-    case .regular: titleButton.setAccessibilityHelp(nil)
-    case .preview: titleButton.setAccessibilityHelp(String(localized: "Preview", bundle: .module))
-    case .pinned: titleButton.setAccessibilityHelp(String(localized: "Pinned", bundle: .module))
-    }
+    if isPreview { help = String(localized: .tabPreview) }
+    if item.isPinned { help = String(localized: .tabPinned) }
 
+    setAccessibilityHelp(help)
     updateAppearance()
   }
 
@@ -121,31 +136,42 @@ final class TabCell: NSView {
     pinButton.frame = NSRect(x: bounds.width - 24, y: 0, width: 22, height: bounds.height)
   }
 
-  override func updateTrackingAreas() {
-    super.updateTrackingAreas()
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    guard let hit = super.hitTest(point) else { return nil }
 
-    if let tracking { removeTrackingArea(tracking) }
-
-    let tracking = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
-    addTrackingArea(tracking)
-    self.tracking = tracking
+    return hit === closeButton || hit === pinButton ? hit : self
   }
 
-  override func mouseEntered(with event: NSEvent) { updateHover(true) }
+  override func menu(for event: NSEvent) -> NSMenu? { strip?.contextMenu(for: id) }
 
-  override func mouseExited(with event: NSEvent) { updateHover(false) }
+  override func keyDown(with event: NSEvent) {
+    if strip?.handleKey(event, for: id) == true { return }
 
-  func updateHover(_ hovered: Bool) {
-    guard isHovered != hovered else { return }
-
-    isHovered = hovered
-    updateAppearance()
+    super.keyDown(with: event)
   }
 
-  override func menu(for event: NSEvent) -> NSMenu? { titleButton.menuProvider?() }
+  override func mouseDown(with event: NSEvent) {
+    guard let window else { return }
 
-  override func mouseDown(with event: NSEvent) { titleButton.mouseDown(with: event) }
+    let start = event.locationInWindow
 
+    while let next = window.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
+      let point = next.locationInWindow
+
+      if next.type == .leftMouseUp {
+        if bounds.contains(convert(point, from: nil)) { pressed() }
+
+        return
+      }
+
+      guard abs(point.x - start.x) < 4, abs(point.y - start.y) < 4 else {
+        strip?.beginReorder(of: self, grabbedAt: start, with: next)
+        return
+      }
+    }
+  }
+
+  // NSClickGestureRecognizer with buttonMask 0x4 also fires for buttons 3 and up, so the middle button is tracked by hand.
   override func otherMouseDown(with event: NSEvent) {
     guard event.buttonNumber == Int(CGMouseButton.center.rawValue) else { return super.otherMouseDown(with: event) }
 
@@ -158,17 +184,65 @@ final class TabCell: NSView {
     let startedHere = middleButtonIsDown
     middleButtonIsDown = false
 
-    if startedHere, bounds.contains(convert(event.locationInWindow, from: nil)) { onMiddleClick() }
+    if startedHere, bounds.contains(convert(event.locationInWindow, from: nil)) { strip?.requestClose(id, withPointer: true) }
+  }
+
+  @objc private func pressed() { strip?.onAction(.select(id)) }
+
+  @objc private func closePressed() { strip?.requestClose(id, withPointer: window?.currentEvent?.type == .leftMouseUp) }
+
+  @objc private func pinPressed() { strip?.onAction(.togglePin(id)) }
+
+  /// The compact capsule that follows the pointer once the tab is dragged out of the strip.
+  func dragImage() -> NSImage {
+    let padding: CGFloat = 8
+    let icon = titleIcon.image
+    let iconWidth = icon.map { $0.size.width + titleStack.spacing } ?? 0
+    let style = NSMutableParagraphStyle()
+    style.lineBreakMode = .byTruncatingMiddle
+    let title = NSAttributedString(string: titleLabel.stringValue, attributes: [.font: titleFont(.regular), .foregroundColor: NSColor.labelColor, .paragraphStyle: style])
+    let titleSize = title.size()
+    let titleWidth = min(ceil(titleSize.width), bounds.width - 2 * padding - iconWidth)
+    let rect = NSRect(x: 0, y: 0, width: 2 * padding + iconWidth + titleWidth, height: selectionGlass.frame.height)
+    let image = NSImage(size: rect.size)
+    guard let bitmap = bitmapImageRepForCachingDisplay(in: rect), let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return image }
+
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = context
+    context.cgContext.clear(rect)
+
+    effectiveAppearance.performAsCurrentDrawingAppearance {
+      NSColor.windowBackgroundColor.setFill()
+      NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2).fill()
+
+      if let icon {
+        let iconRect = NSRect(x: padding, y: (rect.height - icon.size.height) / 2, width: icon.size.width, height: icon.size.height)
+        context.cgContext.beginTransparencyLayer(auxiliaryInfo: nil)
+        icon.draw(in: iconRect)
+
+        if icon.isTemplate {
+          NSColor.labelColor.setFill()
+          iconRect.fill(using: .sourceIn)
+        }
+
+        context.cgContext.endTransparencyLayer()
+      }
+
+      title.draw(with: NSRect(x: padding + iconWidth, y: (rect.height - titleSize.height) / 2, width: titleWidth, height: titleSize.height), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+    }
+
+    NSGraphicsContext.restoreGraphicsState()
+    image.addRepresentation(bitmap)
+    return image
+  }
+
+  private func titleFont(_ weight: NSFont.Weight) -> NSFont {
+    let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: weight)
+    return isPreview ? NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) : font
   }
 
   private func updateAppearance() {
     guard let item else { return }
-
-    var font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: selected && isWindowActive ? .medium : .regular)
-
-    if item.kind == .preview {
-      font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)
-    }
 
     let foreground: NSColor
 
@@ -181,100 +255,16 @@ final class TabCell: NSView {
 
     titleIcon.contentTintColor = foreground
     titleLabel.textColor = foreground
-    titleLabel.font = font
+    titleLabel.font = titleFont(selected && isWindowActive ? .medium : .regular)
     pinButton.contentTintColor = isWindowActive ? nil : foreground
-    let hasFocus = titleButton.hasKeyboardFocus || closeButton.hasKeyboardFocus || pinButton.hasKeyboardFocus
+    let hasFocus = hasKeyboardFocus || closeButton.hasKeyboardFocus || pinButton.hasKeyboardFocus
     let showsControls = isWindowActive && (isHovered || hasFocus)
     closeButton.isHidden = !showsControls
-    pinButton.isHidden = !showsControls && item.kind != .pinned
+    pinButton.isHidden = !showsControls && !item.isPinned
     selectionGlass.isHidden = !selected
   }
 
   private final class SelectionGlass: NSGlassEffectView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
-  }
-}
-
-@MainActor
-final class StripButton: NSButton {
-  var onPress: () -> Void = {}
-  var onDrag: ((NSEvent, NSPoint) -> Void)?
-  var onFocusChange: () -> Void = {}
-  private(set) var hasKeyboardFocus = false
-  private(set) var isTrackingMouse = false
-  var onKey: ((NSEvent) -> Bool)?
-  var menuProvider: (() -> NSMenu?)?
-
-  init(symbol: String? = nil, label: String? = nil) {
-    super.init(frame: .zero)
-    isBordered = false
-    focusRingType = .default
-    setButtonType(.momentaryPushIn)
-    target = self
-    action = #selector(pressed)
-
-    if let symbol, let label { setSymbol(symbol, label: label) }
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError() }
-
-  func setSymbol(_ symbol: String, label: String, pointSize: CGFloat = 10) {
-    image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-      .withSymbolConfiguration(.init(pointSize: pointSize, weight: .medium))
-    imagePosition = .imageOnly
-    toolTip = label
-    setAccessibilityLabel(label)
-  }
-
-  @objc private func pressed() { onPress() }
-
-  override func becomeFirstResponder() -> Bool {
-    guard super.becomeFirstResponder() else { return false }
-
-    hasKeyboardFocus = true
-    onFocusChange()
-    return true
-  }
-
-  override func resignFirstResponder() -> Bool {
-    guard super.resignFirstResponder() else { return false }
-
-    hasKeyboardFocus = false
-    onFocusChange()
-    return true
-  }
-
-  override func keyDown(with event: NSEvent) {
-    if onKey?(event) == true { return }
-
-    super.keyDown(with: event)
-  }
-
-  override func menu(for event: NSEvent) -> NSMenu? { menuProvider?() ?? super.menu(for: event) }
-
-  override func mouseDown(with event: NSEvent) {
-    isTrackingMouse = true
-    defer { isTrackingMouse = false }
-
-    guard let onDrag, let window else { return super.mouseDown(with: event) }
-
-    let start = event.locationInWindow
-    highlight(true)
-    defer { highlight(false) }
-
-    while let next = window.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
-      let point = next.locationInWindow
-
-      if next.type == .leftMouseUp {
-        if let parent = superview, parent.bounds.contains(parent.convert(point, from: nil)) { onPress() }
-        return
-      }
-
-      if abs(point.x - start.x) >= 4 || abs(point.y - start.y) >= 4 {
-        onDrag(next, start)
-        return
-      }
-    }
   }
 }

@@ -3,6 +3,7 @@ import Foundation
 struct TabRowLayout {
   static let minimumTabWidth: CGFloat = 190
 
+  let availableWidth: CGFloat
   let tabWidth: CGFloat
   let viewportWidth: CGFloat
   let documentWidth: CGFloat
@@ -10,6 +11,7 @@ struct TabRowLayout {
 
   init(availableWidth: CGFloat, tabCount: Int, overflowControlWidth: CGFloat) {
     let minimumWidth = Self.minimumTabWidth * CGFloat(tabCount)
+    self.availableWidth = availableWidth
     overflowWidth = minimumWidth > availableWidth ? min(availableWidth, overflowControlWidth) : 0
     viewportWidth = availableWidth - overflowWidth
     tabWidth = max(Self.minimumTabWidth, viewportWidth / CGFloat(max(1, tabCount)))

@@ -11,7 +11,7 @@ let package = Package(
   ],
   targets: [
     .target(name: "MacTabs", resources: [.process("Resources")]),
-    .executableTarget(name: "MacTabsDemo", dependencies: ["MacTabs"]),
+    .executableTarget(name: "MacTabsDemo", dependencies: ["MacTabs"], resources: [.process("Resources")]),
     .testTarget(name: "MacTabsTests", dependencies: ["MacTabs"])
   ]
 )
