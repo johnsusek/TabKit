@@ -59,7 +59,7 @@ final class TabCell: StripButton {
     titleStack.orientation = .horizontal
     titleStack.alignment = .centerY
     titleStack.distribution = .fill
-    titleStack.spacing = 6
+    titleStack.spacing = 4.5
     titleStack.translatesAutoresizingMaskIntoConstraints = false
     titleStack.addArrangedSubview(titleIcon)
     titleStack.addArrangedSubview(titleLabel)
@@ -117,7 +117,7 @@ final class TabCell: StripButton {
     self.isPreview = isPreview
     self.selected = selected
     isWindowActive = active
-    toolTip = item.title
+    toolTip = item.toolTip ?? item.title
     setAccessibilityLabel(item.title)
     setAccessibilitySelected(selected)
     titleLabel.stringValue = item.title
