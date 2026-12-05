@@ -89,6 +89,28 @@
         }
       }
     },
+    "menu.tab.markEdited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark as Edited"
+          }
+        }
+      }
+    },
+    "menu.tab.markSaved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark as Saved"
+          }
+        }
+      }
+    },
     "menu.window" : {
       "extractionState" : "manual",
       "localizations" : {
