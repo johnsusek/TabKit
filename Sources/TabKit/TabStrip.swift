@@ -16,6 +16,20 @@ public final class TabStrip: NSView {
   /// Whether a tab dragged off the strip floats free, to drop on another strip or outside the app's windows. When false, a dragged
   /// tab only slides along its own row.
   public var allowsTearOff = true
+  /// Clicking the selected tab covers the strip with a field holding its `fieldText`, like a browser's address field. Return
+  /// reports `.submit`.
+  public var editsSelectedTab = false {
+    didSet {
+      if !editsSelectedTab { endEditing() }
+    }
+  }
+  /// Shown in the empty field, and its accessibility label.
+  public var fieldPlaceholder = "" {
+    didSet {
+      field.placeholderString = fieldPlaceholder
+      field.setAccessibilityLabel(fieldPlaceholder)
+    }
+  }
   /// Never less than the room the close and pin buttons need.
   public var minimumTabWidth: CGFloat = 190 {
     didSet {
@@ -41,6 +55,8 @@ public final class TabStrip: NSView {
   var rowLayout: TabRowLayout?
   var animatesNextLayout = false
   var reorder: Reorder?
+  let field = TabField()
+  var editingID: String?
 
   private let track = NSBox()
   private let glassTrack = StripGlass()
@@ -71,6 +87,9 @@ public final class TabStrip: NSView {
     row.wantsLayer = true
 
     addSubview(overflow)
+    field.isHidden = true
+    field.onEnd = { [weak self] in self?.finishEditing(submitting: $0) }
+    row.addSubview(field)
     addSubview(add)
     add.target = self
     add.action = #selector(newTabPressed)
@@ -92,6 +111,8 @@ public final class TabStrip: NSView {
     let hadFocus = (window?.firstResponder as? NSView)?.isDescendant(of: row) == true
     let order = group.items.map(\.id)
     let oldOrder = old.items.map(\.id)
+
+    if let editingID, selectionChanged || !order.contains(editingID) { endEditing() }
 
     for removed in Set(oldOrder).subtracting(order) { cells.removeValue(forKey: removed)?.removeFromSuperview() }
 
@@ -153,6 +174,7 @@ public final class TabStrip: NSView {
     add.frame = NSRect(x: overflow.frame.maxX, y: 0, width: addWidth, height: bounds.height)
     add.isHidden = !showsNewTab
     overflow.isHidden = layout.overflowWidth == 0
+    field.isHidden = editingID == nil
 
     // A lifted tab leaves its slot: the slot stays open at the drop index, or the other tabs refit while the tab floats outside the strip.
     var displayed = group.items.map(\.id)
@@ -185,6 +207,13 @@ public final class TabStrip: NSView {
           frame.origin.x = slideX
           cell.frame = frame
           continue
+        }
+
+        // The field sits over the edited tab, in place of its selection glass.
+        if id == editingID {
+          let fieldFrame = TabCell.glassFrame(in: frame)
+
+          if animates { field.animator().frame = fieldFrame } else { field.frame = fieldFrame }
         }
 
         guard cell.frame != frame else { continue }

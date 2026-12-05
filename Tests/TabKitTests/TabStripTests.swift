@@ -442,6 +442,103 @@ import Testing
     #expect(views.allSatisfy { !$0.mouseDownCanMoveWindow })
     #expect(cell.acceptsFirstMouse(for: nil))
   }
+
+  private func makeEditingStrip(actions: @escaping (TabAction) -> Void = { _ in }) -> (TabStrip, NSWindow) {
+    _ = NSApplication.shared
+    let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 600, height: TabStrip.height), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let strip = makeStrip(width: 600, tabs: ["first", "second"])
+    strip.editsSelectedTab = true
+    strip.onAction = { [weak strip] in
+      actions($0)
+      strip?.group.apply($0)
+    }
+    strip.group.setFieldText("example.com/first", for: "first")
+    window.contentView = strip
+    strip.layoutSubtreeIfNeeded()
+    return (strip, window)
+  }
+
+  @Test func clickingTheSelectedTabTurnsItIntoAField() throws {
+    let (strip, window) = makeEditingStrip()
+    let first = try #require(strip.cells["first"])
+
+    first.performClick(nil)
+    #expect(strip.group.selection == "first")
+    #expect(!strip.isEditing)
+
+    first.performClick(nil)
+    strip.layoutSubtreeIfNeeded()
+    #expect(strip.isEditing)
+    #expect(!strip.field.isHidden)
+    #expect(strip.field.frame == first.frame.insetBy(dx: 2, dy: 3))
+    #expect(!strip.scroll.isHidden)
+    #expect(strip.field.stringValue == "example.com/first")
+    #expect(strip.field.currentEditor()?.selectedRange == NSRange(location: 0, length: 17))
+    #expect(window.firstResponder === strip.field.currentEditor())
+    let editorFrame = try #require(strip.field.currentEditor()?.superview?.frame)
+    #expect(editorFrame.minX == TabField.clearWidth)
+    #expect(abs(editorFrame.midY - strip.field.bounds.midY) < 1)
+  }
+
+  @Test func returnSubmitsTheFieldAndEscapeCancelsIt() throws {
+    var actions: [TabAction] = []
+    let (strip, window) = makeEditingStrip { actions.append($0) }
+    strip.group.select("first")
+    actions = []
+
+    strip.beginEditing()
+    let editor = try #require(strip.field.currentEditor() as? NSTextView)
+    editor.insertText("typed", replacementRange: editor.selectedRange())
+    editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+    strip.layoutSubtreeIfNeeded()
+    #expect(actions == [.submit("first", text: "typed")])
+    #expect(!strip.isEditing)
+    #expect(strip.field.isHidden)
+    #expect(window.firstResponder === window)
+
+    strip.beginEditing()
+    #expect(strip.field.stringValue == "example.com/first")
+    try #require(strip.field.currentEditor() as? NSTextView).doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+    #expect(actions.count == 1)
+    #expect(!strip.isEditing)
+  }
+
+  @Test func theClearButtonEmptiesTheFieldThenCancels() {
+    let (strip, _) = makeEditingStrip()
+    strip.group.select("first")
+    strip.beginEditing()
+
+    strip.field.clearButton.performClick(nil)
+    #expect(strip.isEditing)
+    #expect(strip.field.currentEditor()?.string == "")
+
+    strip.field.clearButton.performClick(nil)
+    #expect(!strip.isEditing)
+  }
+
+  @Test func changingTheSelectionOrClosingTheTabEndsEditing() {
+    let (strip, _) = makeEditingStrip()
+    strip.beginEditing()
+    #expect(strip.isEditing)
+
+    strip.group.select("first")
+    #expect(!strip.isEditing)
+
+    strip.beginEditing()
+    strip.group.close("first")
+    #expect(!strip.isEditing)
+  }
+
+  @Test func withoutEditingAClickOnTheSelectedTabKeepsTheTabs() throws {
+    let (strip, _) = makeEditingStrip()
+    strip.editsSelectedTab = false
+    try #require(strip.cells["second"]).performClick(nil)
+    strip.beginEditing()
+    strip.layoutSubtreeIfNeeded()
+    #expect(!strip.isEditing)
+    #expect(strip.field.isHidden)
+  }
 }
 
 // Kept alive for the whole run: deallocating a session that never dragged logs a CoreDrag error.

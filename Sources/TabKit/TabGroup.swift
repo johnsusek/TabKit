@@ -13,16 +13,19 @@ public struct TabItem: Equatable, Identifiable {
   public var toolTip: String?
   /// Unsaved changes, shown as a dot where the close button appears on hover.
   public var isEdited: Bool
+  /// The text a strip with `editsSelectedTab` shows in its field, such as the address of a web page.
+  public var fieldText: String?
   /// Activity the user hasn't seen, such as a change made while the tab was in the background or its window was not key. Selecting the tab clears it.
   public fileprivate(set) var hasActivity = false
   public fileprivate(set) var isPinned = false
 
-  public init(id: String, title: String, icon: Icon? = nil, toolTip: String? = nil, isEdited: Bool = false, isPinned: Bool = false) {
+  public init(id: String, title: String, icon: Icon? = nil, toolTip: String? = nil, isEdited: Bool = false, fieldText: String? = nil, isPinned: Bool = false) {
     self.id = id
     self.title = title
     self.icon = icon
     self.toolTip = toolTip
     self.isEdited = isEdited
+    self.fieldText = fieldText
     self.isPinned = isPinned
   }
 }
@@ -127,6 +130,10 @@ public struct TabGroup: Equatable {
     if let index = index(of: id) { items[index].isEdited = isEdited }
   }
 
+  public mutating func setFieldText(_ fieldText: String?, for id: String) {
+    if let index = index(of: id) { items[index].fieldText = fieldText }
+  }
+
   /// Marks activity the user hasn't seen. Mark the selected tab only while its window is not key; the strip reselects it when the window becomes key, which clears the mark.
   public mutating func setActivity(_ hasActivity: Bool, for id: String) {
     if let index = index(of: id) { items[index].hasActivity = hasActivity }
@@ -158,7 +165,7 @@ public struct TabGroup: Equatable {
     case .move(let id, let destination): move(id, to: destination)
     case .adopt(let item, let destination): insert(item, at: destination)
     case .release(let id): close(id)
-    case .detach: break
+    case .detach, .submit: break
     case .togglePin(let id):
       if let index = index(of: id) { setPinned(!items[index].isPinned, for: id) }
     }
@@ -192,4 +199,6 @@ public enum TabAction: Equatable {
   case release(String)
   /// The tab was dropped outside the app's windows. The host can open it in a new window and close it here; otherwise it stays.
   case detach(String, at: NSPoint)
+  /// The user pressed Return in the field of a strip with `editsSelectedTab`.
+  case submit(String, text: String)
 }

@@ -102,6 +102,8 @@ final class TabCell: StripButton {
     ])
   }
 
+  static func glassFrame(in frame: NSRect) -> NSRect { frame.insetBy(dx: 2, dy: TabStrip.trackVerticalInset + 2) }
+
   override func accessibilityChildren() -> [Any]? {
     (super.accessibilityChildren() ?? []) + [closeButton, pinButton].filter { !$0.isHidden }
   }
@@ -144,7 +146,7 @@ final class TabCell: StripButton {
 
   override func layout() {
     super.layout()
-    selectionGlass.frame = bounds.insetBy(dx: 2, dy: TabStrip.trackVerticalInset + 2)
+    selectionGlass.frame = Self.glassFrame(in: bounds)
     divider.frame = NSRect(x: 0, y: bounds.height / 4, width: 1, height: bounds.height / 2)
     closeButton.frame = NSRect(x: 2, y: 0, width: 22, height: bounds.height)
     dot.frame = closeButton.frame
@@ -206,7 +208,12 @@ final class TabCell: StripButton {
     if startedHere, bounds.contains(convert(event.locationInWindow, from: nil)) { strip?.requestClose(id, withPointer: true) }
   }
 
-  @objc private func pressed() { strip?.onAction(.select(id)) }
+  @objc private func pressed() {
+    guard let strip else { return }
+    guard strip.editsSelectedTab, strip.group.selection == id else { return strip.onAction(.select(id)) }
+
+    strip.beginEditing()
+  }
 
   @objc private func closePressed() { strip?.requestClose(id, withPointer: window?.currentEvent?.type == .leftMouseUp) }
 
