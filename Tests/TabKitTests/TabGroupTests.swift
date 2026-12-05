@@ -216,4 +216,19 @@ import Testing
     group.apply(.close("second"))
     #expect(group.items.isEmpty)
   }
+
+  @Test func activityMarksOnlyBackgroundTabsAndClearsWhenSeen() {
+    var group = TabGroup()
+    group.open(.init(id: "first", title: "first"))
+    group.open(.init(id: "second", title: "second"))
+    group.setActivity(true, for: "second")
+    #expect(group.items.last?.hasActivity == false)
+
+    group.setActivity(true, for: "first")
+    #expect(group.items.first?.hasActivity == true)
+
+    group.close("second")
+    #expect(group.selection == "first")
+    #expect(group.items.first?.hasActivity == false)
+  }
 }

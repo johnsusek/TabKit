@@ -333,6 +333,21 @@ import Testing
     #expect(frames(strip) == [0, 320.0 / 3, 640.0 / 3])
   }
 
+  @Test func aBackgroundTabShowsAnActivityDotUntilSelected() throws {
+    let strip = makeStrip(width: 600, tabs: ["first", "second"])
+    let cell = try #require(strip.cells["first"])
+    cell.isWindowActive = true
+    strip.group.setEdited(true, for: "first")
+    strip.group.setActivity(true, for: "first")
+    #expect(!cell.activityDot.isHidden)
+    #expect(cell.editedDot.isHidden)
+    #expect(cell.accessibilityHelp() == "New activity and Edited")
+
+    strip.group.select("first")
+    #expect(cell.activityDot.isHidden)
+    #expect(!cell.editedDot.isHidden)
+  }
+
   @Test func aTabsToolTipFallsBackToItsTitle() throws {
     let strip = makeStrip(width: 600, tabs: ["main.swift"])
     let cell = try #require(strip.cells["main.swift"])

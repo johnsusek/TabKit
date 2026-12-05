@@ -10,6 +10,7 @@ final class TabCell: StripButton {
   let closeButton = StripButton(symbol: "xmark", label: String(localized: .tabClose))
   let pinButton = StripButton()
   let editedDot = NSImageView()
+  let activityDot = NSImageView()
 
   private weak var strip: TabStrip?
   private let selectionGlass = SelectionGlass()
@@ -78,10 +79,14 @@ final class TabCell: StripButton {
       button.onFocusChange = { [weak self] in self?.updateAppearance() }
     }
 
-    editedDot.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 7, weight: .regular))
-    editedDot.imageScaling = .scaleNone
-    editedDot.setAccessibilityElement(false)
-    addSubview(editedDot)
+    for dot in [editedDot, activityDot] {
+      dot.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 7, weight: .regular))
+      dot.imageScaling = .scaleNone
+      dot.setAccessibilityElement(false)
+      addSubview(dot)
+    }
+
+    activityDot.contentTintColor = .controlAccentColor
     addSubview(closeButton)
     addSubview(pinButton)
 
@@ -125,6 +130,7 @@ final class TabCell: StripButton {
 
     var help: [String] = []
 
+    if item.hasActivity { help.append(String(localized: .tabActivity)) }
     if item.isEdited { help.append(String(localized: .tabEdited)) }
     if item.isPinned { help.append(String(localized: .tabPinned)) } else if isPreview { help.append(String(localized: .tabPreview)) }
 
@@ -139,6 +145,7 @@ final class TabCell: StripButton {
     divider.frame = NSRect(x: 0, y: bounds.height / 4, width: 1, height: bounds.height / 2)
     closeButton.frame = NSRect(x: 2, y: 0, width: 22, height: bounds.height)
     editedDot.frame = closeButton.frame
+    activityDot.frame = closeButton.frame
     pinButton.frame = NSRect(x: bounds.width - 24, y: 0, width: 22, height: bounds.height)
   }
 
@@ -270,7 +277,8 @@ final class TabCell: StripButton {
     let hasFocus = hasKeyboardFocus || closeButton.hasKeyboardFocus || pinButton.hasKeyboardFocus
     let showsControls = isWindowActive && (isHovered || hasFocus)
     closeButton.isHidden = !showsControls
-    editedDot.isHidden = showsControls || !item.isEdited
+    activityDot.isHidden = showsControls || !item.hasActivity
+    editedDot.isHidden = showsControls || item.hasActivity || !item.isEdited
     editedDot.contentTintColor = foreground
     pinButton.isHidden = !showsControls && !item.isPinned
     selectionGlass.isHidden = !selected
