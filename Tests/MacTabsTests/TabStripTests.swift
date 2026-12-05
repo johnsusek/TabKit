@@ -17,6 +17,7 @@ import Testing
     let scroll = try #require(strip.subviews.compactMap { $0 as? NSScrollView }.first)
     let selected = try #require(strip.accessibilityTabs()?.last as? NSButton)
     let cell = try #require(selected.superview)
+    #expect(cell.frame.width == 150)
     #expect(scroll.documentVisibleRect.intersects(cell.frame))
     #expect(scroll.documentVisibleRect.minX > 0)
     #expect(strip.accessibilitySelectedChildren()?.count == 1)
@@ -73,10 +74,10 @@ import Testing
 
   @Test func hoverRevealsControlsWithoutMovingTheTitle() {
     let cell = TabCell()
-    cell.frame = NSRect(x: 0, y: 0, width: 180, height: TabStrip.height)
-    cell.apply(.init(id: "file", title: "File"), selected: true, active: true)
+    cell.frame = NSRect(x: 0, y: 0, width: TabRowLayout.minimumTabWidth, height: TabStrip.height)
+    cell.apply(.init(id: "file", title: "net.example.background.agent", symbol: "tablecells"), selected: false, active: true)
     cell.layoutSubtreeIfNeeded()
-    let titleFrame = cell.titleButton.frame
+    let titleFrame = cell.titleLabel.frame
     #expect(cell.closeButton.isHidden)
     #expect(cell.pinButton.isHidden)
 
@@ -84,7 +85,10 @@ import Testing
     cell.layoutSubtreeIfNeeded()
     #expect(!cell.closeButton.isHidden)
     #expect(!cell.pinButton.isHidden)
-    #expect(cell.titleButton.frame == titleFrame)
+    #expect(cell.titleLabel.frame == titleFrame)
+    #expect(cell.titleButton.frame.width == 102)
+    #expect(cell.closeButton.frame.maxX <= cell.titleButton.frame.minX)
+    #expect(cell.pinButton.frame.minX >= cell.titleButton.frame.maxX)
 
     cell.apply(.init(id: "file", title: "File", kind: .pinned), selected: true, active: true)
     cell.updateHover(false)
@@ -120,26 +124,47 @@ import Testing
     #expect(track.isHidden)
   }
 
-  @Test func inactiveTabDimsItsTitleAndIconTogether() throws {
+  @Test func iconAndTitleHaveASixPointGapAndCenterAsAGroup() {
+    let cell = TabCell()
+    cell.frame = NSRect(x: 0, y: 0, width: 200, height: TabStrip.height)
+    cell.apply(.init(id: "file", title: "File", symbol: "doc"), selected: true, active: true)
+    cell.layoutSubtreeIfNeeded()
+
+    let icon = cell.convert(cell.titleIcon.alignmentRect(forFrame: cell.titleIcon.frame), from: cell.titleIcon.superview)
+    let title = cell.convert(cell.titleLabel.alignmentRect(forFrame: cell.titleLabel.frame), from: cell.titleLabel.superview)
+    #expect(abs(title.minX - icon.maxX - 6) < 0.5)
+    #expect(abs(icon.union(title).midX - cell.bounds.midX) <= 0.5)
+  }
+
+  @Test func tabTitleIsExposedAsOneAccessibilityElement() {
+    let cell = TabCell()
+    cell.apply(.init(id: "file", title: "File", symbol: "doc"), selected: true, active: true)
+
+    let children = cell.accessibilityChildren()?.compactMap { $0 as? NSView }
+    #expect(children == [cell.titleButton])
+    #expect(cell.titleButton.accessibilityLabel() == "File")
+
+    cell.updateHover(true)
+    #expect(cell.accessibilityChildren()?.compactMap { $0 as? NSView } == [cell.titleButton, cell.closeButton, cell.pinButton])
+  }
+
+  @Test func inactiveTabDimsItsTitleAndIconTogether() {
     let cell = TabCell()
     let item = TabItem(id: "file", title: "File", symbol: "doc", kind: .pinned)
-    let button = cell.titleButton
 
     cell.apply(item, selected: true, active: true)
-    #expect(button.imageHugsTitle)
-    #expect(button.image?.isTemplate == true)
-    #expect(button.contentTintColor == .labelColor)
+    #expect(cell.titleIcon.image?.isTemplate == true)
+    #expect(cell.titleIcon.contentTintColor == .labelColor)
+    #expect(cell.titleLabel.textColor == .labelColor)
 
     cell.isWindowActive = false
-    let selectedColor = try #require(button.attributedTitle.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor)
-    #expect(selectedColor == .tertiaryLabelColor)
-    #expect(button.contentTintColor == selectedColor)
+    #expect(cell.titleLabel.textColor == .tertiaryLabelColor)
+    #expect(cell.titleIcon.contentTintColor == .tertiaryLabelColor)
 
     cell.apply(item, selected: false, active: false)
-    let unselectedColor = try #require(button.attributedTitle.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor)
-    #expect(unselectedColor == .quaternaryLabelColor)
-    #expect(button.contentTintColor == unselectedColor)
-    #expect(cell.pinButton.contentTintColor == unselectedColor)
+    #expect(cell.titleLabel.textColor == .quaternaryLabelColor)
+    #expect(cell.titleIcon.contentTintColor == .quaternaryLabelColor)
+    #expect(cell.pinButton.contentTintColor == .quaternaryLabelColor)
   }
 
   @Test func dragCrossesSlotsAtTheMidpointBetweenTabCenters() {
@@ -158,13 +183,14 @@ import Testing
     strip.render(group)
 
     let button = try #require(strip.accessibilityTabs()?.first as? NSButton)
-    let previewFont = try #require(button.attributedTitle.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
+    let cell = try #require(button.superview as? TabCell)
+    let previewFont = try #require(cell.titleLabel.font)
     #expect(previewFont.fontDescriptor.symbolicTraits.contains(.italic))
 
     group.promote("file")
     strip.render(group)
 
-    let fullFont = try #require(button.attributedTitle.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)
+    let fullFont = try #require(cell.titleLabel.font)
     #expect(!fullFont.fontDescriptor.symbolicTraits.contains(.italic))
   }
 

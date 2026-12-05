@@ -3,7 +3,7 @@ import MacTabs
 
 @MainActor
 final class Demo: NSObject, NSApplicationDelegate {
-  private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 370), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+  private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 370), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
   private let strip = TabStrip()
   private let files = DemoFiles()
   private let selection = NSTextField(labelWithString: "")

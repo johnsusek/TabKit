@@ -2,14 +2,19 @@ import AppKit
 
 @MainActor
 final class TabCell: NSView {
+  private static let controlSpace: CGFloat = 24
+
   var onMiddleClick: () -> Void = {}
 
   let titleButton = StripButton()
+  let titleIcon = NSImageView()
+  let titleLabel = NSTextField(labelWithString: "")
   let closeButton = StripButton(symbol: "xmark", label: String(localized: "Close Tab", bundle: .module))
-  let pinButton = StripButton(symbol: "pin", label: String(localized: "Pin Tab", bundle: .module))
+  let pinButton = StripButton()
 
   private let selectionGlass = SelectionGlass()
   private let divider = NSBox()
+  private let titleStack = NSStackView()
   private var item: TabItem?
   private var selected = false
   private var isHovered = false
@@ -40,19 +45,45 @@ final class TabCell: NSView {
     divider.setAccessibilityElement(false)
     addSubview(divider)
 
+    titleStack.orientation = .horizontal
+    titleStack.alignment = .centerY
+    titleStack.distribution = .fill
+    titleStack.spacing = 6
+    titleStack.translatesAutoresizingMaskIntoConstraints = false
+    titleStack.addArrangedSubview(titleIcon)
+    titleStack.addArrangedSubview(titleLabel)
+    titleIcon.setContentCompressionResistancePriority(.required, for: .horizontal)
+    titleLabel.lineBreakMode = .byTruncatingMiddle
+    titleLabel.maximumNumberOfLines = 1
+    titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    addSubview(titleStack)
+
+    titleButton.title = ""
     titleButton.setAccessibilityRole(.radioButton)
-    titleButton.alignment = .center
-    titleButton.lineBreakMode = .byTruncatingMiddle
-    titleButton.imagePosition = .imageLeading
-    titleButton.imageHugsTitle = true
+    titleButton.translatesAutoresizingMaskIntoConstraints = false
+
     for button in [titleButton, closeButton, pinButton] {
       button.onFocusChange = { [weak self] in self?.updateAppearance() }
       addSubview(button)
     }
+
+    NSLayoutConstraint.activate([
+      titleButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.controlSpace),
+      titleButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.controlSpace),
+      titleButton.topAnchor.constraint(equalTo: topAnchor),
+      titleButton.bottomAnchor.constraint(equalTo: bottomAnchor),
+      titleStack.centerXAnchor.constraint(equalTo: titleButton.centerXAnchor),
+      titleStack.centerYAnchor.constraint(equalTo: titleButton.centerYAnchor),
+      titleStack.widthAnchor.constraint(lessThanOrEqualTo: titleButton.widthAnchor)
+    ])
   }
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError() }
+
+  override func accessibilityChildren() -> [Any]? {
+    [titleButton, closeButton, pinButton].filter { !$0.isHidden }
+  }
 
   func apply(_ item: TabItem, selected: Bool, active: Bool) {
     self.item = item
@@ -61,14 +92,16 @@ final class TabCell: NSView {
     titleButton.toolTip = item.title
     titleButton.setAccessibilityLabel(item.title)
     titleButton.setAccessibilitySelected(selected)
-    titleButton.image = item.symbol.flatMap {
+    titleLabel.stringValue = item.title
+    titleIcon.image = item.symbol.flatMap {
       NSImage(systemSymbolName: $0, accessibilityDescription: nil)?
         .withSymbolConfiguration(.init(pointSize: 11, weight: .regular))
     }
-    titleButton.image?.isTemplate = true
+    titleIcon.image?.isTemplate = true
+    titleIcon.isHidden = titleIcon.image == nil
 
     let isPinned = item.kind == .pinned
-    pinButton.setSymbol(isPinned ? "pin.fill" : "pin", label: isPinned ? String(localized: "Unpin Tab", bundle: .module) : String(localized: "Pin Tab", bundle: .module))
+    pinButton.setSymbol(isPinned ? "pin.fill" : "pin", label: isPinned ? String(localized: "Unpin Tab", bundle: .module) : String(localized: "Pin Tab", bundle: .module), pointSize: 9)
 
     switch item.kind {
     case .regular: titleButton.setAccessibilityHelp(nil)
@@ -86,7 +119,6 @@ final class TabCell: NSView {
     divider.frame = NSRect(x: 0, y: bounds.height / 4, width: 1, height: bounds.height / 2)
     closeButton.frame = NSRect(x: 2, y: 0, width: 22, height: bounds.height)
     pinButton.frame = NSRect(x: bounds.width - 24, y: 0, width: 22, height: bounds.height)
-    titleButton.frame = NSRect(x: 24, y: 0, width: max(0, bounds.width - 48), height: bounds.height)
   }
 
   override func updateTrackingAreas() {
@@ -147,12 +179,10 @@ final class TabCell: NSView {
     case (false, false): foreground = .quaternaryLabelColor
     }
 
-    titleButton.contentTintColor = foreground
+    titleIcon.contentTintColor = foreground
+    titleLabel.textColor = foreground
+    titleLabel.font = font
     pinButton.contentTintColor = isWindowActive ? nil : foreground
-    titleButton.attributedTitle = NSAttributedString(
-      string: item.title,
-      attributes: [.font: font, .foregroundColor: foreground]
-    )
     let hasFocus = titleButton.hasKeyboardFocus || closeButton.hasKeyboardFocus || pinButton.hasKeyboardFocus
     let showsControls = isWindowActive && (isHovered || hasFocus)
     closeButton.isHidden = !showsControls
@@ -189,9 +219,9 @@ final class StripButton: NSButton {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError() }
 
-  func setSymbol(_ symbol: String, label: String) {
+  func setSymbol(_ symbol: String, label: String, pointSize: CGFloat = 10) {
     image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-      .withSymbolConfiguration(.init(pointSize: 10, weight: .medium))
+      .withSymbolConfiguration(.init(pointSize: pointSize, weight: .medium))
     imagePosition = .imageOnly
     toolTip = label
     setAccessibilityLabel(label)

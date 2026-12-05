@@ -1,7 +1,7 @@
 import Foundation
 
 struct TabRowLayout {
-  static let minimumTabWidth: CGFloat = 112
+  static let minimumTabWidth: CGFloat = 150
 
   let tabWidth: CGFloat
   let viewportWidth: CGFloat
