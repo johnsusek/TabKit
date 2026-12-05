@@ -11,10 +11,10 @@ public final class TabStrip: NSView {
   /// Items the host adds to the end of a tab's context menu, built fresh for each menu.
   public var menuItems: (String) -> [NSMenuItem] = { _ in [] }
   public var showsNewTab = true { didSet { needsLayout = true } }
-  /// Never less than the room the close and pin buttons need.
   /// Whether a tab dragged off the strip floats free, to drop on another strip or outside the app's windows. When false, a dragged
   /// tab only slides along its own row.
   public var allowsTearOff = true
+  /// Never less than the room the close and pin buttons need.
   public var minimumTabWidth: CGFloat = 190 {
     didSet {
       minimumTabWidth = max(TabCell.minimumWidth, minimumTabWidth)

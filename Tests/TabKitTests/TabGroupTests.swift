@@ -217,11 +217,14 @@ import Testing
     #expect(group.items.isEmpty)
   }
 
-  @Test func activityMarksOnlyBackgroundTabsAndClearsWhenSeen() {
+  @Test func activityMarksAnyTabAndClearsWhenSelected() {
     var group = TabGroup()
     group.open(.init(id: "first", title: "first"))
     group.open(.init(id: "second", title: "second"))
     group.setActivity(true, for: "second")
+    #expect(group.items.last?.hasActivity == true)
+
+    group.select("second")
     #expect(group.items.last?.hasActivity == false)
 
     group.setActivity(true, for: "first")
@@ -230,5 +233,19 @@ import Testing
     group.close("second")
     #expect(group.selection == "first")
     #expect(group.items.first?.hasActivity == false)
+  }
+
+  @Test func aSelectedPreviewReplacedByATabWithActivityClearsIt() throws {
+    var other = TabGroup()
+    other.open(.init(id: "busy", title: "Busy"))
+    other.open(.init(id: "idle", title: "Idle"))
+    other.setActivity(true, for: "busy")
+    let busy = try #require(other.items.first)
+
+    var group = TabGroup()
+    group.open(.init(id: "preview", title: "Preview"), preview: true)
+    group.open(busy, preview: true, selecting: false)
+    #expect(group.selection == "busy")
+    #expect(group.selected?.hasActivity == false)
   }
 }

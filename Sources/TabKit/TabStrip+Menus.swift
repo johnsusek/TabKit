@@ -45,17 +45,24 @@ extension TabStrip {
     return true
   }
 
-  @objc func showOverflow() {
+  func overflowMenu() -> NSMenu {
     let menu = NSMenu()
+    let dot = TabCell.dotImage?.withSymbolConfiguration(TabCell.dotSize.applying(.init(paletteColors: [.controlAccentColor])))
+    dot?.accessibilityDescription = String(localized: .tabActivity)
 
     for tab in group.items {
       let item = actionItem(tab.title, .select(tab.id))
       item.state = group.selection == tab.id ? .on : .off
+
+      if tab.hasActivity { item.image = dot }
+
       menu.addItem(item)
     }
 
-    menu.popUp(positioning: nil, at: NSPoint(x: 0, y: 0), in: overflow)
+    return menu
   }
+
+  @objc func showOverflow() { overflowMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: 0), in: overflow) }
 
   private func actionItem(_ title: String, _ action: TabAction, enabled: Bool = true) -> NSMenuItem {
     let item = NSMenuItem(title: title, action: #selector(runMenuAction(_:)), keyEquivalent: "")

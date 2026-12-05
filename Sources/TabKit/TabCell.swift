@@ -3,14 +3,17 @@ import AppKit
 final class TabCell: StripButton {
   private static let controlSpace: CGFloat = 24
   private static let iconSize: CGFloat = 14
+  static let minimumWidth = 2 * controlSpace
+  static let dotSize = NSImage.SymbolConfiguration(pointSize: 7, weight: .regular)
+  static let dotImage = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(dotSize)
 
   let id: String
   let titleIcon = NSImageView()
   let titleLabel = NSTextField(labelWithString: "")
   let closeButton = StripButton(symbol: "xmark", label: String(localized: .tabClose))
   let pinButton = StripButton()
-  let editedDot = NSImageView()
-  let activityDot = NSImageView()
+  /// Marks activity in the accent color, or unsaved changes in the title's color.
+  let dot = NSImageView()
 
   private weak var strip: TabStrip?
   private let selectionGlass = SelectionGlass()
@@ -18,7 +21,6 @@ final class TabCell: StripButton {
   private let titleStack = NSStackView()
   private var item: TabItem?
   private var isPreview = false
-  private var selected = false
   private var middleButtonIsDown = false
 
   var showsLeadingDivider: Bool {
@@ -29,6 +31,15 @@ final class TabCell: StripButton {
   var isWindowActive = false {
     didSet {
       if oldValue != isWindowActive { updateAppearance() }
+    }
+  }
+
+  var selected = false {
+    didSet {
+      guard oldValue != selected else { return }
+
+      setAccessibilitySelected(selected)
+      updateAppearance()
     }
   }
 
@@ -79,14 +90,10 @@ final class TabCell: StripButton {
       button.onFocusChange = { [weak self] in self?.updateAppearance() }
     }
 
-    for dot in [editedDot, activityDot] {
-      dot.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 7, weight: .regular))
-      dot.imageScaling = .scaleNone
-      dot.setAccessibilityElement(false)
-      addSubview(dot)
-    }
-
-    activityDot.contentTintColor = .controlAccentColor
+    dot.image = Self.dotImage
+    dot.imageScaling = .scaleNone
+    dot.setAccessibilityElement(false)
+    addSubview(dot)
     addSubview(closeButton)
     addSubview(pinButton)
 
@@ -124,7 +131,6 @@ final class TabCell: StripButton {
     isWindowActive = active
     toolTip = item.toolTip ?? item.title
     setAccessibilityLabel(item.title)
-    setAccessibilitySelected(selected)
     titleLabel.stringValue = item.title
     pinButton.setSymbol(item.isPinned ? "pin.fill" : "pin", label: String(localized: item.isPinned ? .tabUnpin : .tabPin), pointSize: 9)
 
@@ -144,8 +150,7 @@ final class TabCell: StripButton {
     selectionGlass.cornerRadius = selectionGlass.frame.height / 2
     divider.frame = NSRect(x: 0, y: bounds.height / 4, width: 1, height: bounds.height / 2)
     closeButton.frame = NSRect(x: 2, y: 0, width: 22, height: bounds.height)
-    editedDot.frame = closeButton.frame
-    activityDot.frame = closeButton.frame
+    dot.frame = closeButton.frame
     pinButton.frame = NSRect(x: bounds.width - 24, y: 0, width: 22, height: bounds.height)
   }
 
@@ -277,9 +282,8 @@ final class TabCell: StripButton {
     let hasFocus = hasKeyboardFocus || closeButton.hasKeyboardFocus || pinButton.hasKeyboardFocus
     let showsControls = isWindowActive && (isHovered || hasFocus)
     closeButton.isHidden = !showsControls
-    activityDot.isHidden = showsControls || !item.hasActivity
-    editedDot.isHidden = showsControls || item.hasActivity || !item.isEdited
-    editedDot.contentTintColor = foreground
+    dot.isHidden = showsControls || !(item.hasActivity || item.isEdited)
+    dot.contentTintColor = item.hasActivity ? .controlAccentColor : foreground
     pinButton.isHidden = !showsControls && !item.isPinned
     selectionGlass.isHidden = !selected
   }

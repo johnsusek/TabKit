@@ -30,7 +30,7 @@ import Testing
   }
 
   @Test func closingTabsRemovesTheirCellsAndTheOverflowButton() {
-    let strip = makeStrip(width: 190, tabs: ["first", "second"])
+    let strip = makeStrip(width: TabStrip().minimumTabWidth, tabs: ["first", "second"])
     #expect(!strip.overflow.isHidden)
 
     strip.group.close("second")
@@ -242,9 +242,9 @@ import Testing
 
   @Test func aFloatingTabOpensASlotUnderItsCenterAndDropsThere() throws {
     let strip = makeStrip(width: 600, tabs: ["first", "second", "third"])
-    strip.reorder = Reorder(id: "first", grab: NSPoint(x: 150, y: 15))
+    strip.group.select("first")
+    strip.reorder = Reorder(id: "first", grab: NSPoint(x: 150, y: 15), isTornOff: true)
     strip.cells["first"]?.isHidden = true
-    strip.group.select("second")
     strip.needsLayout = true
     strip.layoutSubtreeIfNeeded()
 
@@ -311,15 +311,16 @@ import Testing
   @Test func anEditedTabShowsADotUntilItsControlsAppear() throws {
     let strip = makeStrip(width: 600, tabs: ["first"])
     let cell = try #require(strip.cells["first"])
-    #expect(cell.editedDot.isHidden)
+    #expect(cell.dot.isHidden)
 
     strip.group.setEdited(true, for: "first")
     cell.isWindowActive = true
-    #expect(!cell.editedDot.isHidden)
+    #expect(!cell.dot.isHidden)
+    #expect(cell.dot.contentTintColor == .labelColor)
     #expect(cell.accessibilityHelp() == "Edited")
 
     cell.isHovered = true
-    #expect(cell.editedDot.isHidden)
+    #expect(cell.dot.isHidden)
     #expect(!cell.closeButton.isHidden)
   }
 
@@ -336,16 +337,76 @@ import Testing
   @Test func aBackgroundTabShowsAnActivityDotUntilSelected() throws {
     let strip = makeStrip(width: 600, tabs: ["first", "second"])
     let cell = try #require(strip.cells["first"])
-    cell.isWindowActive = true
     strip.group.setEdited(true, for: "first")
     strip.group.setActivity(true, for: "first")
-    #expect(!cell.activityDot.isHidden)
-    #expect(cell.editedDot.isHidden)
+    cell.isWindowActive = true
+    #expect(!cell.dot.isHidden)
+    #expect(cell.dot.contentTintColor == .controlAccentColor)
     #expect(cell.accessibilityHelp() == "New activity and Edited")
 
+    cell.isHovered = true
+    #expect(cell.dot.isHidden)
+    #expect(!cell.closeButton.isHidden)
+
     strip.group.select("first")
-    #expect(cell.activityDot.isHidden)
-    #expect(!cell.editedDot.isHidden)
+    cell.isWindowActive = true
+    cell.isHovered = false
+    #expect(!cell.dot.isHidden)
+    #expect(cell.dot.contentTintColor == .labelColor)
+  }
+
+  @Test func theOverflowMenuMarksTabsWithActivity() throws {
+    let strip = makeStrip(width: 300, tabs: ["first", "second", "third"])
+    strip.group.setActivity(true, for: "first")
+    let items = strip.overflowMenu().items
+    let dot = try #require(items.first?.image)
+    #expect(dot.size == TabCell.dotImage?.size)
+    #expect(items.dropFirst().allSatisfy { $0.image == nil })
+    #expect(items.last?.state == .on)
+  }
+
+  @Test func aTornOffTabShowsItsNeighborSelectedWithoutSelectingIt() throws {
+    let strip = makeStrip(width: 600, tabs: ["first", "second", "third"])
+    strip.group.setActivity(true, for: "second")
+    strip.reorder = Reorder(id: "third", grab: .zero, isTornOff: true)
+    strip.needsLayout = true
+    strip.layoutSubtreeIfNeeded()
+    #expect(strip.cells["second"]?.selected == true)
+    #expect(strip.group.selection == "third")
+
+    strip.draggingSession(spareSession, endedAt: .zero, operation: [])
+    strip.layoutSubtreeIfNeeded()
+    #expect(strip.cells["second"]?.selected == false)
+    #expect(strip.cells["third"]?.selected == true)
+    #expect(strip.group.items[1].hasActivity)
+  }
+
+  @Test func aZeroMinimumWidthIsRaisedToFitTheControls() throws {
+    let strip = makeStrip(width: 0, tabs: ["first", "second"])
+    strip.minimumTabWidth = 0
+    strip.layoutSubtreeIfNeeded()
+    strip.updateHover()
+    #expect(strip.minimumTabWidth == TabCell.minimumWidth)
+
+    let cell = try #require(strip.cells["first"])
+    cell.frame.size.width = strip.minimumTabWidth
+    cell.layoutSubtreeIfNeeded()
+    #expect(cell.closeButton.frame.maxX <= cell.pinButton.frame.minX)
+  }
+
+  @Test func reassigningTheSameMinimumWidthKeepsHeldWidths() {
+    let strip = makeStrip(width: 600, tabs: ["first", "middle", "last"])
+    strip.requestClose("middle", withPointer: true)
+    let width = strip.minimumTabWidth
+    strip.minimumTabWidth = width
+    #expect(frames(strip) == [0, 200])
+  }
+
+  @Test func raisingTheMinimumWidthRevealsTheSelection() {
+    let strip = makeStrip(width: 600, tabs: ["first", "second", "third"])
+    strip.minimumTabWidth = 400
+    strip.layoutSubtreeIfNeeded()
+    #expect(strip.scroll.documentVisibleRect.minX > 0)
   }
 
   @Test func aTabsToolTipFallsBackToItsTitle() throws {

@@ -13,7 +13,7 @@ public struct TabItem: Equatable, Identifiable {
   public var toolTip: String?
   /// Unsaved changes, shown as a dot where the close button appears on hover.
   public var isEdited: Bool
-  /// Activity the user hasn't seen, such as a change made while the tab was in the background. Selecting the tab clears it.
+  /// Activity the user hasn't seen, such as a change made while the tab was in the background or its window was not key. Selecting the tab clears it.
   public fileprivate(set) var hasActivity = false
   public fileprivate(set) var isPinned = false
 
@@ -46,10 +46,11 @@ public struct TabGroup: Equatable {
     if index(of: item.id) != nil {
       if !preview { promote(item.id) }
     } else if preview, let index = index(of: previewID) {
-      if selection == previewID { selection = item.id }
-
+      let replacesSelection = selection == previewID
       items[index] = item
       previewID = item.id
+
+      if replacesSelection { selection = item.id }
     } else {
       items.append(item)
 
@@ -126,9 +127,9 @@ public struct TabGroup: Equatable {
     if let index = index(of: id) { items[index].isEdited = isEdited }
   }
 
-  /// Marks activity on a tab in the background; the selected tab has nothing unseen, so marking it does nothing.
+  /// Marks activity the user hasn't seen. Mark the selected tab only while its window is not key; the strip reselects it when the window becomes key, which clears the mark.
   public mutating func setActivity(_ hasActivity: Bool, for id: String) {
-    if let index = index(of: id), !hasActivity || id != selection { items[index].hasActivity = hasActivity }
+    if let index = index(of: id) { items[index].hasActivity = hasActivity }
   }
 
   /// Puts a tab from another group at a position as a kept, selected tab, replacing a tab with the same id.
