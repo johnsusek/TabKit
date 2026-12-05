@@ -40,7 +40,6 @@ public final class TabStrip: NSView {
 
     track.boxType = .custom
     track.borderWidth = 0
-    track.fillColor = .systemFill
     track.isHidden = true
     track.setAccessibilityElement(false)
     addSubview(track)
@@ -221,6 +220,12 @@ public final class TabStrip: NSView {
     animatesNextLayout = true
     revealsSelection = true
     needsLayout = true
+  }
+
+  // Xcode's track is lighter than systemFill in Light mode but not in Dark.
+  public override func viewDidChangeEffectiveAppearance() {
+    super.viewDidChangeEffectiveAppearance()
+    track.fillColor = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .systemFill : .secondarySystemFill
   }
 
   public override func viewWillMove(toWindow newWindow: NSWindow?) {
