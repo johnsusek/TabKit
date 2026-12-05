@@ -247,9 +247,14 @@ public final class TabStrip: NSView {
     needsLayout = true
   }
 
-  // Xcode's track is lighter than systemFill in Light mode but not in Dark.
   public override func viewDidChangeEffectiveAppearance() {
     super.viewDidChangeEffectiveAppearance()
+    updateTrackColor()
+  }
+
+  // Xcode's track is lighter than systemFill in Light mode but not in Dark. A view added under an unchanged appearance gets no
+  // appearance change, so moving to a window sets the color too.
+  private func updateTrackColor() {
     track.fillColor = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .systemFill : .secondarySystemFill
   }
 
@@ -264,6 +269,7 @@ public final class TabStrip: NSView {
 
   public override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
+    updateTrackColor()
     updateActivity()
     guard let window else { return }
 
