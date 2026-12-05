@@ -112,6 +112,21 @@ import Testing
     #expect(group.previewID == nil)
   }
 
+  @Test func closingToOneSideKeepsPinnedTabsAndTheOtherSide() {
+    var right = group("first", "pinned", "kept", "closed", "last")
+    right.setPinned(true, for: "last")
+    right.closeRight(of: "kept")
+    #expect(right.items.map(\.id) == ["first", "pinned", "kept", "last"])
+    #expect(right.selection == "last")
+
+    var left = group("first", "pinned", "kept", "last")
+    left.setPinned(true, for: "pinned")
+    left.select("first")
+    left.closeLeft(of: "kept")
+    #expect(left.items.map(\.id) == ["pinned", "kept", "last"])
+    #expect(left.selection == "kept")
+  }
+
   @Test func moveClampsToTheRowAndKeepsTheSelection() {
     var group = group("first", "second", "third")
     group.move("third", to: 0)
@@ -163,8 +178,14 @@ import Testing
     group.apply(.move("preview", to: 0))
     #expect(group.items.map(\.id) == ["preview", "first", "second", "third"])
 
-    group.apply(.close("preview"))
-    group.apply(.closeOthers("third"))
-    #expect(group.items.map(\.id) == ["third"])
+    group.apply(.closeLeft("first"))
+    #expect(group.items.map(\.id) == ["first", "second", "third"])
+
+    group.apply(.closeRight("second"))
+    #expect(group.items.map(\.id) == ["first", "second"])
+
+    group.apply(.closeOthers("second"))
+    group.apply(.close("second"))
+    #expect(group.items.isEmpty)
   }
 }

@@ -5,18 +5,17 @@ extension TabStrip {
     guard let index = group.items.firstIndex(where: { $0.id == id }) else { return nil }
 
     let menu = NSMenu()
+    menu.autoenablesItems = false
+    menu.items = [
+      actionItem(String(localized: .tabClose), .close(id)),
+      actionItem(String(localized: .tabCloseOthers), .closeOthers(id), enabled: group.items.count > 1),
+      actionItem(String(localized: .tabCloseRight), .closeRight(id), enabled: index + 1 < group.items.count),
+      actionItem(String(localized: .tabCloseLeft), .closeLeft(id), enabled: index > 0),
+      .separator(),
+      actionItem(String(localized: group.items[index].isPinned ? .tabMenuUnpin : .tabMenuPin), .togglePin(id))
+    ]
 
-    if group.previewID == id { menu.addItem(actionItem(String(localized: .tabKeepOpen), .promote(id))) }
-
-    menu.addItem(actionItem(String(localized: group.items[index].isPinned ? .tabUnpin : .tabPin), .togglePin(id)))
-
-    if index > 0 { menu.addItem(actionItem(String(localized: .tabMoveLeft), .move(id, to: index - 1))) }
-    if index + 1 < group.items.count { menu.addItem(actionItem(String(localized: .tabMoveRight), .move(id, to: index + 1))) }
-
-    menu.addItem(.separator())
-    menu.addItem(actionItem(String(localized: .tabClose), .close(id)))
-
-    if group.items.count > 1 { menu.addItem(actionItem(String(localized: .tabCloseOthers), .closeOthers(id))) }
+    if group.previewID == id { menu.insertItem(actionItem(String(localized: .tabKeepOpen), .promote(id)), at: 5) }
 
     return menu
   }
@@ -54,10 +53,11 @@ extension TabStrip {
     menu.popUp(positioning: nil, at: NSPoint(x: 0, y: 0), in: overflow)
   }
 
-  private func actionItem(_ title: String, _ action: TabAction) -> NSMenuItem {
+  private func actionItem(_ title: String, _ action: TabAction, enabled: Bool = true) -> NSMenuItem {
     let item = NSMenuItem(title: title, action: #selector(runMenuAction(_:)), keyEquivalent: "")
     item.target = self
     item.representedObject = action
+    item.isEnabled = enabled
     return item
   }
 

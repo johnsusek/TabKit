@@ -77,14 +77,11 @@ public struct TabGroup: Equatable {
     return close(selected.id)
   }
 
-  public mutating func closeOthers(keeping id: String) {
-    guard index(of: id) != nil else { return }
+  public mutating func closeOthers(keeping id: String) { closeUnpinned(around: id) { _, _ in true } }
 
-    items.removeAll { $0.id != id && !$0.isPinned }
+  public mutating func closeRight(of id: String) { closeUnpinned(around: id) { $0 > $1 } }
 
-    if selection != nil, index(of: selection) == nil { selection = id }
-    if index(of: previewID) == nil { previewID = nil }
-  }
+  public mutating func closeLeft(of id: String) { closeUnpinned(around: id) { $0 < $1 } }
 
   public mutating func promote(_ id: String) {
     if previewID == id { previewID = nil }
@@ -118,11 +115,23 @@ public struct TabGroup: Equatable {
     case .select(let id): select(id)
     case .close(let id): close(id)
     case .closeOthers(let id): closeOthers(keeping: id)
+    case .closeRight(let id): closeRight(of: id)
+    case .closeLeft(let id): closeLeft(of: id)
     case .promote(let id): promote(id)
     case .move(let id, let destination): move(id, to: destination)
     case .togglePin(let id):
       if let index = index(of: id) { setPinned(!items[index].isPinned, for: id) }
     }
+  }
+
+  private mutating func closeUnpinned(around id: String, where closes: (_ index: Int, _ kept: Int) -> Bool) {
+    guard let kept = index(of: id) else { return }
+
+    let closing = Set(items.indices.filter { $0 != kept && !items[$0].isPinned && closes($0, kept) }.map { items[$0].id })
+    items.removeAll { closing.contains($0.id) }
+
+    if selection != nil, index(of: selection) == nil { selection = id }
+    if index(of: previewID) == nil { previewID = nil }
   }
 
   private func index(of id: String?) -> Int? { items.firstIndex { $0.id == id } }
@@ -132,6 +141,8 @@ public enum TabAction: Equatable, Sendable {
   case select(String)
   case close(String)
   case closeOthers(String)
+  case closeRight(String)
+  case closeLeft(String)
   case togglePin(String)
   case promote(String)
   case move(String, to: Int)

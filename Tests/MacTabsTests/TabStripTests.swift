@@ -168,13 +168,15 @@ import Testing
     let strip = makeStrip(width: 800, tabs: ["first", "second"])
     strip.group.open(.init(id: "preview", title: "Preview"), preview: true)
 
-    func actions(_ id: String) -> [TabAction] {
-      strip.contextMenu(for: id)?.items.compactMap { $0.representedObject as? TabAction } ?? []
+    func actions(_ id: String, enabled: Bool) -> [TabAction] {
+      strip.contextMenu(for: id)?.items.filter { $0.isEnabled == enabled }.compactMap { $0.representedObject as? TabAction } ?? []
     }
 
-    #expect(actions("first") == [.togglePin("first"), .move("first", to: 1), .close("first"), .closeOthers("first")])
-    #expect(actions("second") == [.togglePin("second"), .move("second", to: 0), .move("second", to: 2), .close("second"), .closeOthers("second")])
-    #expect(actions("preview") == [.promote("preview"), .togglePin("preview"), .move("preview", to: 1), .close("preview"), .closeOthers("preview")])
+    #expect(actions("first", enabled: true) == [.close("first"), .closeOthers("first"), .closeRight("first"), .togglePin("first")])
+    #expect(actions("first", enabled: false) == [.closeLeft("first")])
+    #expect(actions("second", enabled: true) == [.close("second"), .closeOthers("second"), .closeRight("second"), .closeLeft("second"), .togglePin("second")])
+    #expect(actions("preview", enabled: true) == [.close("preview"), .closeOthers("preview"), .closeLeft("preview"), .promote("preview"), .togglePin("preview")])
+    #expect(actions("preview", enabled: false) == [.closeRight("preview")])
     #expect(strip.contextMenu(for: "missing") == nil)
   }
 
@@ -223,25 +225,59 @@ import Testing
 
   @Test func aSlidingTabFollowsThePointerWhileItsSlotStaysOpen() throws {
     let strip = makeStrip(width: 600, tabs: ["first", "second", "third"])
-    strip.reorder = Reorder(id: "third", grabOffset: 0, index: 0, slideX: 37)
+    strip.reorder = Reorder(id: "third", grab: .zero, index: 0, slideX: 37)
     strip.needsLayout = true
     #expect(frames(strip) == [200, 400, 37])
     #expect(strip.cells["first"]?.showsLeadingDivider == true)
   }
 
-  @Test func aTornOffTabClosesItsSlotUntilItComesBack() {
+  @Test func theOtherTabsFillTheStripWhileATabFloatsOutside() {
     let strip = makeStrip(width: 600, tabs: ["first", "second", "third"])
-    strip.reorder = Reorder(id: "first", grabOffset: 0)
+    strip.reorder = Reorder(id: "first", grab: .zero)
     strip.needsLayout = true
     strip.layoutSubtreeIfNeeded()
-    #expect(strip.cells["second"]?.frame.minX == 0)
-    #expect(strip.cells["third"]?.frame.minX == 200)
+    #expect(strip.cells["second"]?.frame == NSRect(x: 0, y: 0, width: 300, height: TabStrip.height))
+    #expect(strip.cells["third"]?.frame == NSRect(x: 300, y: 0, width: 300, height: TabStrip.height))
+  }
 
-    strip.reorder?.index = 1
+  @Test func aFloatingTabOpensASlotUnderItsCenterAndDropsThere() throws {
+    let strip = makeStrip(width: 600, tabs: ["first", "second", "third"])
+    strip.reorder = Reorder(id: "first", grab: NSPoint(x: 150, y: 15))
+    strip.cells["first"]?.isHidden = true
+    strip.group.select("second")
     strip.needsLayout = true
+    strip.layoutSubtreeIfNeeded()
+
+    // Grabbed 150 into a 200 wide tab, so the tab's center trails the pointer by 50.
+    #expect(strip.draggingEntered(FakeDrag(source: strip, location: NSPoint(x: 440, y: 15))) == .move)
     strip.layoutSubtreeIfNeeded()
     #expect(strip.cells["second"]?.frame.minX == 0)
     #expect(strip.cells["third"]?.frame.minX == 400)
+
+    #expect(strip.draggingUpdated(FakeDrag(source: strip, location: NSPoint(x: 460, y: 15))) == .move)
+    strip.layoutSubtreeIfNeeded()
+    #expect(strip.cells["third"]?.frame.minX == 200)
+
+    strip.draggingExited(nil)
+    strip.layoutSubtreeIfNeeded()
+    #expect(strip.cells["third"]?.frame == NSRect(x: 300, y: 0, width: 300, height: TabStrip.height))
+
+    let drop = FakeDrag(source: strip, location: NSPoint(x: 460, y: 15))
+    #expect(strip.draggingEntered(drop) == .move)
+    #expect(strip.performDragOperation(drop))
+    strip.draggingSession(spareSession, endedAt: .zero, operation: .move)
+    #expect(strip.group.items.map(\.id) == ["second", "third", "first"])
+    #expect(strip.group.selection == "first")
+    #expect(frames(strip) == [0, 200, 400])
+    #expect(strip.cells["first"]?.isHidden == false)
+  }
+
+  @Test func aDragFromAnotherStripIsRefused() {
+    let strip = makeStrip(width: 600, tabs: ["first", "second"])
+    let other = makeStrip(width: 600, tabs: ["third"])
+    strip.reorder = Reorder(id: "first", grab: .zero)
+    #expect(strip.draggingEntered(FakeDrag(source: other, location: .zero)) == [])
+    #expect(!strip.performDragOperation(FakeDrag(source: other, location: .zero)))
   }
 
   @Test func theDragImageIsACapsuleNoWiderThanTheTab() throws {
@@ -252,4 +288,34 @@ import Testing
     #expect(short.size.width < 100)
     #expect(long.size.width <= 300)
   }
+}
+
+// Kept alive for the whole run: deallocating a session that never dragged logs a CoreDrag error.
+@MainActor private let spareSession = NSDraggingSession()
+
+@MainActor
+private final class FakeDrag: NSObject, @preconcurrency NSDraggingInfo {
+  let source: TabStrip
+  let draggingLocation: NSPoint
+  var draggingFormation = NSDraggingFormation.none
+  var animatesToDestination = false
+  var numberOfValidItemsForDrop = 1
+
+  init(source: TabStrip, location: NSPoint) {
+    self.source = source
+    draggingLocation = location
+  }
+
+  var draggingDestinationWindow: NSWindow? { source.window }
+  var draggingSourceOperationMask: NSDragOperation { .move }
+  var draggedImageLocation: NSPoint { draggingLocation }
+  var draggedImage: NSImage? { nil }
+  var draggingPasteboard: NSPasteboard { NSPasteboard(name: .drag) }
+  var draggingSource: Any? { source }
+  var draggingSequenceNumber: Int { 0 }
+  var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+
+  func slideDraggedImage(to screenPoint: NSPoint) {}
+  func enumerateDraggingItems(options enumOpts: NSDraggingItemEnumerationOptions = [], for view: NSView?, classes classArray: [AnyClass], searchOptions: [NSPasteboard.ReadingOptionKey: Any] = [:], using block: @escaping (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
+  func resetSpringLoading() {}
 }

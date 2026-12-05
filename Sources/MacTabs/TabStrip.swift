@@ -4,6 +4,7 @@ import QuartzCore
 public final class TabStrip: NSView {
   public static let height: CGFloat = 30
   static let trackVerticalInset: CGFloat = 1
+  static let buttonWidth: CGFloat = 28
 
   public var onAction: (TabAction) -> Void = { _ in }
   public var onNewTab: () -> Void = {}
@@ -22,8 +23,6 @@ public final class TabStrip: NSView {
   var rowLayout: TabRowLayout?
   var animatesNextLayout = false
   var reorder: Reorder?
-
-  private static let buttonWidth: CGFloat = 28
 
   private let track = NSBox()
   private let add = StripButton(symbol: "plus", label: String(localized: .stripNewTab))
@@ -110,7 +109,11 @@ public final class TabStrip: NSView {
 
     if resized { heldLayout = nil }
 
-    let layout = heldLayout ?? TabRowLayout(availableWidth: available, tabCount: group.items.count, overflowControlWidth: Self.buttonWidth)
+    var tabCount = group.items.count
+
+    if let reorder, reorder.index == nil { tabCount -= 1 }
+
+    let layout = heldLayout ?? TabRowLayout(availableWidth: available, tabCount: tabCount, overflowControlWidth: Self.buttonWidth)
     rowLayout = layout
     scroll.frame = NSRect(x: 0, y: 0, width: layout.viewportWidth, height: bounds.height)
     track.frame = scroll.frame.insetBy(dx: 0, dy: Self.trackVerticalInset)
@@ -122,7 +125,7 @@ public final class TabStrip: NSView {
     add.isHidden = !showsNewTab
     overflow.isHidden = layout.overflowWidth == 0
 
-    // A lifted tab leaves its slot: the slot stays open at the drop index, or closes while the tab floats outside the strip.
+    // A lifted tab leaves its slot: the slot stays open at the drop index, or the other tabs refit while the tab floats outside the strip.
     var displayed = group.items.map(\.id)
     var selection = group.selection
 

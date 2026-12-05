@@ -200,7 +200,7 @@ final class TabCell: StripButton {
     let iconWidth = icon.map { $0.size.width + titleStack.spacing } ?? 0
     let style = NSMutableParagraphStyle()
     style.lineBreakMode = .byTruncatingMiddle
-    let title = NSAttributedString(string: titleLabel.stringValue, attributes: [.font: titleFont(.regular), .foregroundColor: NSColor.labelColor, .paragraphStyle: style])
+    let title = NSAttributedString(string: titleLabel.stringValue, attributes: [.font: titleFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: style])
     let titleSize = title.size()
     let titleWidth = min(ceil(titleSize.width), bounds.width - 2 * padding - iconWidth)
     let rect = NSRect(x: 0, y: 0, width: 2 * padding + iconWidth + titleWidth, height: selectionGlass.frame.height)
@@ -236,8 +236,8 @@ final class TabCell: StripButton {
     return image
   }
 
-  private func titleFont(_ weight: NSFont.Weight) -> NSFont {
-    let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: weight)
+  private var titleFont: NSFont {
+    let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
     return isPreview ? NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) : font
   }
 
@@ -255,7 +255,7 @@ final class TabCell: StripButton {
 
     titleIcon.contentTintColor = foreground
     titleLabel.textColor = foreground
-    titleLabel.font = titleFont(selected && isWindowActive ? .medium : .regular)
+    titleLabel.font = titleFont
     pinButton.contentTintColor = isWindowActive ? nil : foreground
     let hasFocus = hasKeyboardFocus || closeButton.hasKeyboardFocus || pinButton.hasKeyboardFocus
     let showsControls = isWindowActive && (isHovered || hasFocus)

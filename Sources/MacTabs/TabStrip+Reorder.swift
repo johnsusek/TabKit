@@ -3,7 +3,7 @@ import AppKit
 /// A tab being dragged: it first slides along the row, then floats as a drag image once the pointer leaves the strip.
 struct Reorder {
   let id: String
-  let grabOffset: CGFloat
+  let grab: NSPoint
   var index: Int?
   var slideX: CGFloat?
 }
@@ -11,7 +11,7 @@ struct Reorder {
 extension TabStrip {
   static let dragType = NSPasteboard.PasteboardType("org.mactabs.reorder")
 
-  private static let tearOffDistance: CGFloat = 12
+  private static let tearOffDistance: CGFloat = 7
 
   func beginReorder(of cell: TabCell, grabbedAt start: NSPoint, with event: NSEvent) {
     guard reorder == nil, let window else { return }
@@ -23,7 +23,7 @@ extension TabStrip {
     layoutSubtreeIfNeeded()
     guard cells[cell.id] === cell else { return }
 
-    reorder = Reorder(id: cell.id, grabOffset: cell.convert(start, from: nil).x)
+    reorder = Reorder(id: cell.id, grab: cell.convert(start, from: nil))
     cell.layer?.zPosition = 1
     NSEvent.startPeriodicEvents(afterDelay: 0.05, withPeriod: 0.05)
 
@@ -38,10 +38,11 @@ extension TabStrip {
     while let next = window.nextEvent(matching: [.leftMouseUp, .leftMouseDragged, .periodic]) {
       if next.type != .periodic { pointer = next.locationInWindow }
 
-      let pointerY = convert(pointer, from: nil).y
-
       if next.type == .leftMouseUp { return endSlide() }
-      if next.type == .leftMouseDragged, pointerY < -Self.tearOffDistance || pointerY > bounds.height + Self.tearOffDistance { return tearOff(cell, with: next) }
+
+      let reach = bounds.insetBy(dx: -Self.tearOffDistance, dy: Self.trackVerticalInset - Self.tearOffDistance)
+
+      if next.type == .leftMouseDragged, !reach.contains(convert(pointer, from: nil)) { return tearOff(cell, with: next) }
 
       slide(to: pointer)
     }
@@ -52,7 +53,7 @@ extension TabStrip {
 
     scrollTowardEdge(near: convert(pointer, from: nil))
     let limit = rowLayout.documentWidth - rowLayout.tabWidth
-    let slideX = min(max(0, row.convert(pointer, from: nil).x - reorder.grabOffset), limit)
+    let slideX = min(max(0, row.convert(pointer, from: nil).x - reorder.grab.x), limit)
     let index = rowLayout.index(at: slideX + rowLayout.tabWidth / 2, count: group.items.count)
 
     if index != reorder.index { animatesNextLayout = true }
@@ -73,20 +74,30 @@ extension TabStrip {
   }
 
   private func tearOff(_ cell: TabCell, with event: NSEvent) {
-    reorder?.index = nil
-    reorder?.slideX = nil
+    guard let reorder else { return }
+
+    // The capsule stays centered where the tab's center would be, so its icon and title do not jump.
+    let image = cell.dragImage()
+    let point = convert(event.locationInWindow, from: nil)
+    let center = NSPoint(x: point.x - reorder.grab.x + cell.bounds.midX, y: point.y - reorder.grab.y + cell.bounds.midY)
+    let pasteboard = NSPasteboardItem()
+    pasteboard.setString(cell.id, forType: Self.dragType)
+    let item = NSDraggingItem(pasteboardWriter: pasteboard)
+    item.setDraggingFrame(NSRect(x: center.x - image.size.width / 2, y: center.y - image.size.height / 2, width: image.size.width, height: image.size.height), contents: image)
+
+    self.reorder?.index = nil
+    self.reorder?.slideX = nil
     cell.isHidden = true
     animatesNextLayout = true
     needsLayout = true
 
-    let pasteboard = NSPasteboardItem()
-    pasteboard.setString(cell.id, forType: Self.dragType)
-    let item = NSDraggingItem(pasteboardWriter: pasteboard)
-    let image = cell.dragImage()
-    let point = convert(event.locationInWindow, from: nil)
-    item.setDraggingFrame(NSRect(x: point.x - image.size.width / 2, y: point.y - image.size.height / 2, width: image.size.width, height: image.size.height), contents: image)
-    let session = beginDraggingSession(with: [item], event: event, source: self)
-    session.animatesToStartingPositionsOnCancelOrFail = false
+    var remaining = group
+    remaining.close(cell.id)
+
+    if let neighbor = remaining.selection { onAction(.select(neighbor)) }
+
+    // The system's slide back holds up the end of the session for seconds when the drop lands outside the app, so a cancelled tab fades back in instead.
+    beginDraggingSession(with: [item], event: event, source: self).animatesToStartingPositionsOnCancelOrFail = false
   }
 
   private func scrollTowardEdge(near point: NSPoint) {
@@ -104,13 +115,15 @@ extension TabStrip {
   }
 
   private func updateDrag(_ sender: any NSDraggingInfo) -> NSDragOperation {
-    guard sender.draggingSource as? TabStrip === self, reorder != nil, let rowLayout else { return [] }
+    guard sender.draggingSource as? TabStrip === self, let reorder, let rowLayout else { return [] }
 
     scrollTowardEdge(near: convert(sender.draggingLocation, from: nil))
-    let index = rowLayout.index(at: row.convert(sender.draggingLocation, from: nil).x, count: group.items.count)
+    let slots = TabRowLayout(availableWidth: rowLayout.availableWidth, tabCount: group.items.count, overflowControlWidth: Self.buttonWidth)
+    let center = row.convert(sender.draggingLocation, from: nil).x - reorder.grab.x + slots.tabWidth / 2
+    let index = slots.index(at: center, count: group.items.count)
 
-    if reorder?.index != index {
-      reorder?.index = index
+    if reorder.index != index {
+      self.reorder?.index = index
       animatesNextLayout = true
       needsLayout = true
     }
@@ -147,10 +160,24 @@ extension TabStrip: NSDraggingSource {
     guard let reorder else { return }
 
     self.reorder = nil
-    // An empty frame makes the next layout place the tab in its slot without animating it from where it was torn off.
-    cells[reorder.id]?.frame = .zero
-    cells[reorder.id]?.isHidden = false
     animatesNextLayout = true
     needsLayout = true
+
+    if let cell = cells[reorder.id] {
+      // An empty frame makes the next layout place the tab in its slot without animating it from where it was torn off.
+      cell.frame = .zero
+      cell.isHidden = false
+
+      if operation.isEmpty {
+        cell.alphaValue = 0
+
+        NSAnimationContext.runAnimationGroup { context in
+          context.duration = 0.16
+          cell.animator().alphaValue = 1
+        }
+      }
+    }
+
+    onAction(.select(reorder.id))
   }
 }
