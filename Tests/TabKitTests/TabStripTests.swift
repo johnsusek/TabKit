@@ -23,14 +23,14 @@ import Testing
   @Test func narrowStripScrollsTheSelectedTabIntoView() throws {
     let strip = makeStrip(width: 185, tabs: (1...6).map { "tab-\($0)" }, showsNewTab: true)
     let cell = try #require(strip.cells["tab-6"])
-    #expect(cell.frame.width == TabRowLayout.minimumTabWidth)
+    #expect(cell.frame.width == strip.minimumTabWidth)
     #expect(strip.scroll.documentVisibleRect.intersects(cell.frame))
     #expect(strip.scroll.documentVisibleRect.minX > 0)
     #expect(!strip.overflow.isHidden)
   }
 
   @Test func closingTabsRemovesTheirCellsAndTheOverflowButton() {
-    let strip = makeStrip(width: TabRowLayout.minimumTabWidth, tabs: ["first", "second"])
+    let strip = makeStrip(width: 190, tabs: ["first", "second"])
     #expect(!strip.overflow.isHidden)
 
     strip.group.close("second")
@@ -321,6 +321,16 @@ import Testing
     cell.isHovered = true
     #expect(cell.editedDot.isHidden)
     #expect(!cell.closeButton.isHidden)
+  }
+
+  @Test func aSmallerMinimumWidthFitsMoreTabsBeforeOverflow() {
+    let strip = makeStrip(width: 320, tabs: ["first", "second", "third"])
+    #expect(!strip.overflow.isHidden)
+
+    strip.minimumTabWidth = 100
+    strip.layoutSubtreeIfNeeded()
+    #expect(strip.overflow.isHidden)
+    #expect(frames(strip) == [0, 320.0 / 3, 640.0 / 3])
   }
 
   @Test func aTabsToolTipFallsBackToItsTitle() throws {

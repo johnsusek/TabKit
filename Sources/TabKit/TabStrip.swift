@@ -11,6 +11,12 @@ public final class TabStrip: NSView {
   /// Items the host adds to the end of a tab's context menu, built fresh for each menu.
   public var menuItems: (String) -> [NSMenuItem] = { _ in [] }
   public var showsNewTab = true { didSet { needsLayout = true } }
+  public var minimumTabWidth: CGFloat = 190 {
+    didSet {
+      heldLayout = nil
+      needsLayout = true
+    }
+  }
 
   public var group = TabGroup() {
     didSet {
@@ -119,7 +125,7 @@ public final class TabStrip: NSView {
       if !isMember && reorder.index != nil { tabCount += 1 }
     }
 
-    let layout = heldLayout ?? TabRowLayout(availableWidth: available, tabCount: tabCount, overflowControlWidth: Self.buttonWidth)
+    let layout = heldLayout ?? TabRowLayout(availableWidth: available, tabCount: tabCount, minimumTabWidth: minimumTabWidth, overflowControlWidth: Self.buttonWidth)
     rowLayout = layout
     scroll.frame = NSRect(x: 0, y: 0, width: layout.viewportWidth, height: bounds.height)
     track.frame = scroll.frame.insetBy(dx: 0, dy: Self.trackVerticalInset)
