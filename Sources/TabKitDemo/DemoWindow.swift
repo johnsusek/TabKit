@@ -1,14 +1,18 @@
 import AppKit
 import TabKit
 
-/// One demo window: a file sidebar beside a tab strip. Tabs dragged out of the app open in a new window.
+/// One demo window: a file sidebar beside a tab strip, which sits above the editor or in the toolbar. Tabs dragged out of the app open in a new window.
 final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
   private static var count = 0
 
   let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 370), styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
   let strip = TabStrip()
   private let files = DemoFiles()
-  private let selection = NSTextField(labelWithString: "")
+  private let editor = NSView()
+  /// The editor's text, which scrolls under the toolbar when `contentBehindToolbar` is on.
+  private let page = NSTextView.scrollableTextView()
+  private var pageTop: NSLayoutConstraint?
+  var contentBehindToolbar = true { didSet { updatePageTop() } }
   private let onDetach: (TabItem, NSPoint) -> Void
   private let onClose: (DemoWindow) -> Void
 
@@ -17,16 +21,15 @@ final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     self.onClose = onClose
     super.init()
 
-    let editor = NSViewController()
-    let root = NSView()
-    editor.view = root
+    let content = NSViewController()
+    content.view = editor
 
     let sidebar = NSSplitViewItem(sidebarWithViewController: files)
     sidebar.minimumThickness = 180
     sidebar.maximumThickness = 320
     let split = NSSplitViewController()
     split.addSplitViewItem(sidebar)
-    split.addSplitViewItem(NSSplitViewItem(viewController: editor))
+    split.addSplitViewItem(NSSplitViewItem(viewController: content))
 
     window.title = String(localized: .appName)
     window.contentViewController = split
@@ -37,28 +40,72 @@ final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     strip.onAction = { [weak self] action in self?.perform(action) }
     strip.onNewTab = { [weak self] in self?.newTab() }
     strip.menuItems = { [weak self] id in self?.extraItems(for: id) ?? [] }
+    // In the toolbar, a narrow window leaves the strip this wide and its own overflow menu takes over, rather than the toolbar's.
+    strip.widthAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
     files.onOpen = { [weak self] item, preview in self?.update { $0.open(item, preview: preview) } }
-    selection.font = .systemFont(ofSize: 19, weight: .medium)
-    selection.lineBreakMode = .byTruncatingMiddle
-
-    for child in [strip, selection] {
-      child.translatesAutoresizingMaskIntoConstraints = false
-      root.addSubview(child)
-    }
+    (page.documentView as? NSTextView)?.isEditable = false
+    (page.documentView as? NSTextView)?.textContainerInset = NSSize(width: 16, height: 12)
+    page.translatesAutoresizingMaskIntoConstraints = false
+    editor.addSubview(page)
 
     NSLayoutConstraint.activate([
-      strip.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor, constant: 8),
-      strip.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 8),
-      strip.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -8),
-      selection.centerYAnchor.constraint(equalTo: root.centerYAnchor),
-      selection.centerXAnchor.constraint(equalTo: root.centerXAnchor),
-      selection.widthAnchor.constraint(lessThanOrEqualTo: root.widthAnchor, constant: -24)
+      page.leadingAnchor.constraint(equalTo: editor.leadingAnchor),
+      page.trailingAnchor.constraint(equalTo: editor.trailingAnchor),
+      page.bottomAnchor.constraint(equalTo: editor.bottomAnchor)
     ])
+
+    placeStripInEditor()
+    update { _ in }
+
+    // Set last: a saved configuration with the strip in it moves the strip out of the editor.
+    let toolbar = NSToolbar(identifier: "DemoToolbar")
+    toolbar.delegate = self
+    toolbar.allowsUserCustomization = true
+    toolbar.autosavesConfiguration = true
+    toolbar.displayMode = .iconOnly
+    window.toolbarStyle = .unified
+    window.toolbar = toolbar
+  }
+
+  func placeStripInEditor() {
+    strip.removeFromSuperview()
+    strip.translatesAutoresizingMaskIntoConstraints = false
+    editor.addSubview(strip)
+    strip.hasGlassTrack = false
+
+    NSLayoutConstraint.activate([
+      strip.topAnchor.constraint(equalTo: editor.safeAreaLayoutGuide.topAnchor, constant: 8),
+      strip.leadingAnchor.constraint(equalTo: editor.leadingAnchor, constant: 8),
+      strip.trailingAnchor.constraint(equalTo: editor.trailingAnchor, constant: -8)
+    ])
+
+    updatePageTop()
+  }
+
+  /// Below the strip while it sits in the editor; otherwise under the toolbar or below it.
+  func updatePageTop() {
+    pageTop?.isActive = false
+    // An opaque titlebar would cover the text that scrolls under the toolbar.
+    window.titlebarAppearsTransparent = contentBehindToolbar && strip.superview !== editor
+
+    if strip.superview === editor {
+      pageTop = page.topAnchor.constraint(equalTo: strip.bottomAnchor, constant: 8)
+    } else if contentBehindToolbar {
+      pageTop = page.topAnchor.constraint(equalTo: editor.topAnchor)
+    } else {
+      pageTop = page.topAnchor.constraint(equalTo: editor.safeAreaLayoutGuide.topAnchor)
+    }
+
+    pageTop?.isActive = true
   }
 
   func update(_ change: (inout TabGroup) -> Void) {
     change(&strip.group)
-    selection.stringValue = strip.group.selected?.title ?? String(localized: .contentEmpty)
+    let title = strip.group.selected?.title ?? String(localized: .contentEmpty)
+    let text = NSMutableAttributedString(string: title + "\n", attributes: [.font: NSFont.systemFont(ofSize: 19, weight: .medium), .foregroundColor: NSColor.labelColor])
+    let lines = (1...200).map(String.init).joined(separator: "\n")
+    text.append(NSAttributedString(string: lines, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular), .foregroundColor: NSColor.secondaryLabelColor]))
+    (page.documentView as? NSTextView)?.textStorage?.setAttributedString(text)
   }
 
   private func perform(_ action: TabAction) {
@@ -77,7 +124,15 @@ final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
   }
 
   @objc private func toggleEdited(_ sender: NSMenuItem) {
-    guard let id = sender.representedObject as? String, let item = strip.group.items.first(where: { $0.id == id }) else { return }
+    if let id = sender.representedObject as? String { toggleEdited(id: id) }
+  }
+
+  @objc func toggleSelectedEdited() {
+    if let id = strip.group.selection { toggleEdited(id: id) }
+  }
+
+  private func toggleEdited(id: String) {
+    guard let item = strip.group.items.first(where: { $0.id == id }) else { return }
 
     update { $0.setEdited(!item.isEdited, for: id) }
   }
@@ -93,6 +148,18 @@ final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     case #selector(moveTabLeft): return index.map { $0 > 0 } ?? false
     case #selector(moveTabRight): return index.map { $0 + 1 < tabs.items.count } ?? false
     case #selector(showPreviousTab), #selector(showNextTab): return tabs.items.count > 1 && index != nil
+    case #selector(toggleTabsInToolbar):
+      item.state = showsTabsInToolbar ? .on : .off
+      return true
+    case #selector(toggleContentBehindToolbar):
+      item.state = contentBehindToolbar ? .on : .off
+      return showsTabsInToolbar
+    case #selector(chooseToolbarDisplayMode(_:)):
+      item.state = window.toolbar?.displayMode.rawValue == UInt(item.tag) ? .on : .off
+      return true
+    case #selector(chooseToolbarStyle(_:)):
+      item.state = window.toolbarStyle.rawValue == item.tag ? .on : .off
+      return true
     case #selector(togglePin):
       item.title = String(localized: tabs.selected?.isPinned == true ? .menuWindowUnpinTab : .menuWindowPinTab)
       return index != nil

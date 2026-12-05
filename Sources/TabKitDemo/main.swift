@@ -5,6 +5,9 @@ final class Demo: NSObject, NSApplicationDelegate {
   private var windows: [DemoWindow] = []
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    // System window tabs would add Show Tab Bar to the View menu, beside the demo's own tabs.
+    NSWindow.allowsAutomaticWindowTabbing = false
+
     let examples = [
       TabItem(id: "overview", title: "Overview", icon: .symbol("square.grid.2x2")),
       TabItem(id: "sessions", title: "Sessions", icon: .symbol("bubble.left.and.bubble.right")),
@@ -48,14 +51,39 @@ final class Demo: NSObject, NSApplicationDelegate {
     let main = NSMenu()
     let app = NSMenuItem()
     let file = NSMenuItem()
+    let view = NSMenuItem()
     let windowItem = NSMenuItem()
     let windowMenu = NSMenu(title: String(localized: .menuWindow))
     app.submenu = NSMenu(title: String(localized: .appName))
     file.submenu = NSMenu(title: String(localized: .menuFile))
+    view.submenu = NSMenu(title: String(localized: .menuView))
     windowItem.submenu = windowMenu
     app.submenu?.addItem(withTitle: String(localized: .menuAppQuit), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     file.submenu?.addItem(withTitle: String(localized: .menuFileNewTab), action: #selector(DemoWindow.newTab), keyEquivalent: "t")
     file.submenu?.addItem(withTitle: String(localized: .menuFileCloseTab), action: #selector(DemoWindow.closeTab), keyEquivalent: "w")
+    view.submenu?.addItem(withTitle: String(localized: .menuViewTabsInToolbar), action: #selector(DemoWindow.toggleTabsInToolbar), keyEquivalent: "")
+    view.submenu?.addItem(withTitle: String(localized: .menuViewContentBehindToolbar), action: #selector(DemoWindow.toggleContentBehindToolbar), keyEquivalent: "")
+    view.submenu?.addItem(.separator())
+    let styles = NSMenuItem(title: String(localized: .menuViewToolbarStyle), action: nil, keyEquivalent: "")
+    styles.submenu = NSMenu(title: styles.title)
+    let styleTitles: [(NSWindow.ToolbarStyle, LocalizedStringResource)] = [(.automatic, .menuViewToolbarStyleAutomatic), (.expanded, .menuViewToolbarStyleExpanded), (.preference, .menuViewToolbarStylePreference), (.unified, .menuViewToolbarStyleUnified), (.unifiedCompact, .menuViewToolbarStyleUnifiedCompact)]
+
+    for (style, title) in styleTitles {
+      styles.submenu?.addItem(withTitle: String(localized: title), action: #selector(DemoWindow.chooseToolbarStyle(_:)), keyEquivalent: "").tag = style.rawValue
+    }
+
+    view.submenu?.addItem(styles)
+    let modes = NSMenuItem(title: String(localized: .menuViewToolbarDisplay), action: nil, keyEquivalent: "")
+    modes.submenu = NSMenu(title: modes.title)
+    // A shown toolbar turns .labelOnly and .default into .iconAndLabel, so only these two modes differ.
+    let modeTitles: [(NSToolbar.DisplayMode, LocalizedStringResource)] = [(.iconAndLabel, .menuViewToolbarDisplayIconAndText), (.iconOnly, .menuViewToolbarDisplayIconOnly)]
+
+    for (mode, title) in modeTitles {
+      modes.submenu?.addItem(withTitle: String(localized: title), action: #selector(DemoWindow.chooseToolbarDisplayMode(_:)), keyEquivalent: "").tag = Int(mode.rawValue)
+    }
+
+    view.submenu?.addItem(modes)
+    view.submenu?.addItem(withTitle: String(localized: .menuViewCustomizeToolbar), action: #selector(NSWindow.runToolbarCustomizationPalette(_:)), keyEquivalent: "")
     windowMenu.addItem(withTitle: String(localized: .menuWindowPreviousTab), action: #selector(DemoWindow.showPreviousTab), keyEquivalent: "{")
     windowMenu.addItem(withTitle: String(localized: .menuWindowNextTab), action: #selector(DemoWindow.showNextTab), keyEquivalent: "}")
     windowMenu.addItem(.separator())
@@ -64,6 +92,7 @@ final class Demo: NSObject, NSApplicationDelegate {
     windowMenu.addItem(withTitle: String(localized: .menuWindowMoveTabRight), action: #selector(DemoWindow.moveTabRight), keyEquivalent: "")
     main.addItem(app)
     main.addItem(file)
+    main.addItem(view)
     main.addItem(windowItem)
     NSApp.mainMenu = main
     NSApp.windowsMenu = windowMenu

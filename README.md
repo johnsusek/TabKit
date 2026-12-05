@@ -22,7 +22,7 @@ Add this repository as a Swift package and link the `TabKit` product to your tar
 
 ## Demo
 
-Run `swift run TabKitDemo`. Single-click a filename for a preview, or double-click to keep it open. With six tabs open, close a middle tab or drag one across the row. Drag a tab out of the window to open it in a new one, then drag it back.
+Run `swift run TabKitDemo`. Single-click a filename for a preview, or double-click to keep it open. With six tabs open, close a middle tab or drag one across the row. Drag a tab out of the window to open it in a new one, then drag it back. Choose View > Tabs in Toolbar to move the strip into the toolbar.
 
 ## Tests
 
