@@ -39,9 +39,11 @@ public final class TabStrip: NSView {
       field.setAccessibilityLabel(fieldPlaceholder)
     }
   }
-  /// Gives a lone tab this width, centered in the window as far as the strip allows and without a track, like Safari's
-  /// address field. Nil stretches it across the strip.
+  /// Gives a lone tab this width, centered on `loneTabCenteringView` as far as the strip allows and without a track, like
+  /// Safari's address field. Nil stretches it across the strip.
   public var loneTabWidth: CGFloat? { didSet { needsLayout = true } }
+  /// The view a lone tab centers on, such as the panel the strip's toolbar item sits over. Nil centers it in the window.
+  public weak var loneTabCenteringView: NSView? { didSet { needsLayout = true } }
   /// Never less than the room the close and pin buttons need.
   public var minimumTabWidth: CGFloat = 190 {
     didSet {
@@ -244,8 +246,11 @@ public final class TabStrip: NSView {
   }
 
   func makeLayout(availableWidth: CGFloat, tabCount: Int) -> TabRowLayout {
-    let windowCenter = window.map { convert(NSPoint(x: $0.frame.width / 2, y: 0), from: nil).x } ?? availableWidth / 2
-    return TabRowLayout(availableWidth: availableWidth, tabCount: tabCount, minimumTabWidth: minimumTabWidth, overflowControlWidth: Self.buttonWidth, loneTabWidth: loneTabWidth, loneTabCenter: windowCenter)
+    var center = window.map { convert(NSPoint(x: $0.frame.width / 2, y: 0), from: nil).x } ?? availableWidth / 2
+
+    if let reference = loneTabCenteringView, reference.window === window { center = convert(NSPoint(x: reference.bounds.midX, y: 0), from: reference).x }
+
+    return TabRowLayout(availableWidth: availableWidth, tabCount: tabCount, minimumTabWidth: minimumTabWidth, overflowControlWidth: Self.buttonWidth, loneTabWidth: loneTabWidth, loneTabCenter: center)
   }
 
   public override func updateTrackingAreas() {
