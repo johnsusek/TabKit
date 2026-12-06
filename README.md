@@ -9,7 +9,14 @@ TabKit is an AppKit tab strip for editors. Preview a file in a reusable tab or k
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Assets/screenshot-dark.png">
-  <img src="Assets/screenshot.png" alt="The TabKit demo window with four tabs: an edited tab with a dot, a hovered tab showing its close and pin buttons, and an italic preview tab">
+  <img src="Assets/screenshot.png" alt="The TabKit demo window with five tabs above the editor, the selected one marked edited with a dot">
+</picture>
+
+In a toolbar, set `titleFont` to the regular system size so the titles match Safari's. The demo does this when its tabs move there.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="Assets/screenshot-toolbar-dark.png">
+  <img src="Assets/screenshot-toolbar.png" alt="The TabKit demo window with its tabs in the toolbar and the selected tab showing its path in an address field">
 </picture>
 
 ## Requirements
