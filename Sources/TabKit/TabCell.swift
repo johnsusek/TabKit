@@ -12,6 +12,7 @@ final class TabCell: StripButton {
   let titleLabel = NSTextField(labelWithString: "")
   let closeButton = StripButton(symbol: "xmark", label: String(localized: .tabClose))
   let pinButton = StripButton()
+  private(set) var buttons: [StripButton] = []
   /// Marks activity in the accent color, or unsaved changes in the title's color.
   let dot = NSImageView()
 
@@ -22,6 +23,9 @@ final class TabCell: StripButton {
   private var item: TabItem?
   private var isPreview = false
   private var middleButtonIsDown = false
+  private var titleWidth: NSLayoutConstraint!
+  /// The title's point size while the strip edits its selected tab, which sizes the controls like Safari's; nil sizes them like Xcode's.
+  private var safariSymbolSize: CGFloat?
 
   var showsLeadingDivider: Bool {
     get { !divider.isHidden }
@@ -95,17 +99,19 @@ final class TabCell: StripButton {
     addSubview(closeButton)
     addSubview(pinButton)
 
+    titleWidth = titleStack.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -2 * Self.controlSpace)
+
     NSLayoutConstraint.activate([
       titleStack.centerXAnchor.constraint(equalTo: centerXAnchor),
       titleStack.centerYAnchor.constraint(equalTo: centerYAnchor),
-      titleStack.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -2 * Self.controlSpace)
+      titleWidth
     ])
   }
 
   static func glassFrame(in frame: NSRect) -> NSRect { frame.insetBy(dx: 2, dy: TabStrip.trackVerticalInset + 2) }
 
   override func accessibilityChildren() -> [Any]? {
-    (super.accessibilityChildren() ?? []) + [closeButton, pinButton].filter { !$0.isHidden }
+    (super.accessibilityChildren() ?? []) + ([closeButton] + buttons.reversed() + [pinButton]).filter { !$0.isHidden }
   }
 
   func apply(_ item: TabItem, isPreview: Bool, selected: Bool, active: Bool) {
@@ -124,6 +130,8 @@ final class TabCell: StripButton {
 
       titleIcon.isHidden = titleIcon.image == nil
     }
+
+    if self.item?.buttons != item.buttons { makeButtons(item.buttons) }
 
     self.item = item
     self.isPreview = isPreview
@@ -148,15 +156,38 @@ final class TabCell: StripButton {
     super.layout()
     selectionGlass.frame = Self.glassFrame(in: bounds)
     divider.frame = NSRect(x: 0, y: bounds.height / 4, width: 1, height: bounds.height / 2)
-    closeButton.frame = NSRect(x: 2, y: 0, width: 22, height: bounds.height)
+    // Safari centers its controls a point inside its capsule's end caps and spaces them 22pt apart.
+    let inset = safariSymbolSize == nil ? 11 : selectionGlass.frame.height / 2 + 1
+    let spacing = safariSymbolSize == nil ? Self.controlSpace : 22
+    closeButton.frame = NSRect(x: selectionGlass.frame.minX + inset - 11, y: 0, width: 22, height: bounds.height)
     dot.frame = closeButton.frame
-    pinButton.frame = NSRect(x: bounds.width - 24, y: 0, width: 22, height: bounds.height)
+    pinButton.frame = NSRect(x: selectionGlass.frame.maxX - inset - 11, y: 0, width: 22, height: bounds.height)
+
+    for (index, button) in buttons.enumerated() {
+      button.frame = pinButton.frame.offsetBy(dx: -spacing * CGFloat(index + 1), dy: 0)
+    }
+  }
+
+  /// The title keeps clear of the buttons on both sides, so it stays centered.
+  private func makeButtons(_ items: [TabButton]) {
+    buttons.forEach { $0.removeFromSuperview() }
+    buttons = items.map { item in
+      let button = StripButton(symbol: item.symbol, label: item.label, pointSize: safariSymbolSize ?? 10)
+      button.identifier = NSUserInterfaceItemIdentifier(item.id)
+      button.target = self
+      button.action = #selector(buttonPressed)
+      button.onFocusChange = { [weak self] in self?.updateAppearance() }
+      addSubview(button)
+      return button
+    }
+    titleWidth.constant = -2 * Self.controlSpace * CGFloat(1 + items.count)
+    needsLayout = true
   }
 
   override func hitTest(_ point: NSPoint) -> NSView? {
     guard let hit = super.hitTest(point) else { return nil }
 
-    return hit === closeButton || hit === pinButton ? hit : self
+    return hit === closeButton || hit === pinButton || buttons.contains { $0 === hit } ? hit : self
   }
 
   override func menu(for event: NSEvent) -> NSMenu? { strip?.contextMenu(for: id) }
@@ -218,6 +249,10 @@ final class TabCell: StripButton {
   @objc private func closePressed() { strip?.requestClose(id, withPointer: window?.currentEvent?.type == .leftMouseUp) }
 
   @objc private func pinPressed() { strip?.onAction(.togglePin(id)) }
+
+  @objc private func buttonPressed(_ sender: StripButton) {
+    if let button = sender.identifier?.rawValue { strip?.onAction(.button(id, id: button)) }
+  }
 
   /// The compact capsule that follows the pointer once the tab is dragged out of the strip.
   func dragImage() -> NSImage {
@@ -283,12 +318,31 @@ final class TabCell: StripButton {
     titleLabel.textColor = foreground
     titleLabel.font = titleFont
     pinButton.contentTintColor = isWindowActive ? nil : foreground
-    let hasFocus = hasKeyboardFocus || closeButton.hasKeyboardFocus || pinButton.hasKeyboardFocus
+    let safariSize = strip?.editsSelectedTab == true ? titleFont.pointSize : nil
+
+    if safariSize != safariSymbolSize {
+      safariSymbolSize = safariSize
+      closeButton.setSymbol(safariSize == nil ? "xmark" : "xmark.circle.fill", label: String(localized: .tabClose), pointSize: safariSize.map { $0 - 1 } ?? 10)
+
+      for (button, tab) in zip(buttons, item.buttons) { button.setSymbol(tab.symbol, label: tab.label, pointSize: safariSize ?? 10) }
+
+      needsLayout = true
+    }
+
+    let controlTint = safariSize == nil ? nil : foreground
+    closeButton.contentTintColor = controlTint
+    let hasFocus = ([self, closeButton, pinButton] + buttons).contains { $0.hasKeyboardFocus }
     let showsControls = isWindowActive && (isHovered || hasFocus)
     closeButton.isHidden = !showsControls
     dot.isHidden = showsControls || !(item.hasActivity || item.isEdited)
     dot.contentTintColor = item.hasActivity ? .controlAccentColor : foreground
     pinButton.isHidden = !showsControls && !item.isPinned
+
+    for button in buttons {
+      button.isHidden = !showsControls
+      button.contentTintColor = controlTint
+    }
+
     selectionGlass.isHidden = !selected
   }
 }

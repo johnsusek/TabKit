@@ -4,13 +4,13 @@ class StripButton: NSButton {
   var onFocusChange: () -> Void = {}
   private(set) var hasKeyboardFocus = false
 
-  init(symbol: String? = nil, label: String? = nil) {
+  init(symbol: String? = nil, label: String? = nil, pointSize: CGFloat = 10) {
     super.init(frame: .zero)
     isBordered = false
     focusRingType = .default
     setButtonType(.momentaryPushIn)
 
-    if let symbol, let label { setSymbol(symbol, label: label) }
+    if let symbol, let label { setSymbol(symbol, label: label, pointSize: pointSize) }
   }
 
   @available(*, unavailable)

@@ -112,6 +112,50 @@ import Testing
     #expect(cell.closeButton.isHidden)
   }
 
+  @Test func hostButtonsSitLeftOfThePinOnHoverAndReportPresses() throws {
+    let strip = makeStrip(width: 600, tabs: ["first", "second"])
+    var pressed: [TabAction] = []
+    strip.onAction = { pressed.append($0) }
+    strip.group.setButtons([.init(id: "reload", symbol: "arrow.clockwise", label: "Reload"), .init(id: "share", symbol: "square.and.arrow.up", label: "Share")], for: "first")
+    let cell = try #require(strip.cells["first"])
+    cell.isWindowActive = true
+    cell.layoutSubtreeIfNeeded()
+    let reload = try #require(cell.buttons.first)
+    let share = try #require(cell.buttons.last)
+    #expect(reload.isHidden && share.isHidden)
+
+    cell.isHovered = true
+    cell.layoutSubtreeIfNeeded()
+    let title = cell.convert(cell.titleLabel.frame, from: cell.titleLabel.superview)
+    #expect(!reload.isHidden && !share.isHidden)
+    #expect(reload.frame.maxX <= cell.pinButton.frame.minX)
+    #expect(share.frame.maxX <= reload.frame.minX)
+    #expect(share.frame.minX >= title.maxX)
+    #expect(cell.hitTest(NSPoint(x: reload.frame.midX, y: reload.frame.midY)) === reload)
+
+    reload.performClick(nil)
+    #expect(pressed == [.button("first", id: "reload")])
+  }
+
+  @Test func safariStyleControlsFollowTheTitleSizeAndTheCapsuleEnds() throws {
+    let strip = makeStrip(width: 600, tabs: ["first", "second"])
+    strip.titleFont = .systemFont(ofSize: 13)
+    strip.group.setButtons([.init(id: "reload", symbol: "arrow.clockwise", label: "Reload")], for: "first")
+    let cell = try #require(strip.cells["first"])
+    strip.editsSelectedTab = true
+    cell.layoutSubtreeIfNeeded()
+    let glass = TabCell.glassFrame(in: cell.bounds)
+    let reload = try #require(cell.buttons.first)
+    #expect(cell.closeButton.frame.midX == glass.minX + glass.height / 2 + 1)
+    #expect(cell.pinButton.frame.midX == glass.maxX - glass.height / 2 - 1)
+    #expect(reload.frame.midX == cell.pinButton.frame.midX - 22)
+    #expect(cell.closeButton.image?.size == NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 12, weight: .medium))?.size)
+
+    strip.editsSelectedTab = false
+    cell.layoutSubtreeIfNeeded()
+    #expect(cell.closeButton.frame.minX == 2)
+  }
+
   @Test func aPinnedTabShowsItsPinWithoutHover() throws {
     let strip = makeStrip(width: 600, tabs: ["first", "second"])
     strip.group.setPinned(true, for: "first")

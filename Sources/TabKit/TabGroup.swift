@@ -1,5 +1,18 @@
 import AppKit
 
+/// A symbol button the host adds to a tab, shown on hover beside the pin. Pressing it reports `.button`.
+public struct TabButton: Equatable, Identifiable {
+  public let id: String
+  public var symbol: String
+  public var label: String
+
+  public init(id: String, symbol: String, label: String) {
+    self.id = id
+    self.symbol = symbol
+    self.label = label
+  }
+}
+
 public struct TabItem: Equatable, Identifiable {
   public enum Icon: Equatable {
     case symbol(String)
@@ -15,17 +28,20 @@ public struct TabItem: Equatable, Identifiable {
   public var isEdited: Bool
   /// The text a strip with `editsSelectedTab` shows in its field, such as the address of a web page.
   public var fieldText: String?
+  /// Buttons shown on hover, right to left starting beside the pin.
+  public var buttons: [TabButton]
   /// Activity the user hasn't seen, such as a change made while the tab was in the background or its window was not key. Selecting the tab clears it.
   public fileprivate(set) var hasActivity = false
   public fileprivate(set) var isPinned = false
 
-  public init(id: String, title: String, icon: Icon? = nil, toolTip: String? = nil, isEdited: Bool = false, fieldText: String? = nil, isPinned: Bool = false) {
+  public init(id: String, title: String, icon: Icon? = nil, toolTip: String? = nil, isEdited: Bool = false, fieldText: String? = nil, buttons: [TabButton] = [], isPinned: Bool = false) {
     self.id = id
     self.title = title
     self.icon = icon
     self.toolTip = toolTip
     self.isEdited = isEdited
     self.fieldText = fieldText
+    self.buttons = buttons
     self.isPinned = isPinned
   }
 }
@@ -134,6 +150,10 @@ public struct TabGroup: Equatable {
     if let index = index(of: id) { items[index].fieldText = fieldText }
   }
 
+  public mutating func setButtons(_ buttons: [TabButton], for id: String) {
+    if let index = index(of: id) { items[index].buttons = buttons }
+  }
+
   /// Marks activity the user hasn't seen. Mark the selected tab only while its window is not key; the strip reselects it when the window becomes key, which clears the mark.
   public mutating func setActivity(_ hasActivity: Bool, for id: String) {
     if let index = index(of: id) { items[index].hasActivity = hasActivity }
@@ -165,7 +185,7 @@ public struct TabGroup: Equatable {
     case .move(let id, let destination): move(id, to: destination)
     case .adopt(let item, let destination): insert(item, at: destination)
     case .release(let id): close(id)
-    case .detach, .submit: break
+    case .detach, .submit, .button: break
     case .togglePin(let id):
       if let index = index(of: id) { setPinned(!items[index].isPinned, for: id) }
     }
@@ -201,4 +221,6 @@ public enum TabAction: Equatable {
   case detach(String, at: NSPoint)
   /// The user pressed Return in the field of a strip with `editsSelectedTab`.
   case submit(String, text: String)
+  /// The user pressed one of the tab's `buttons`.
+  case button(String, id: String)
 }

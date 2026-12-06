@@ -28,6 +28,8 @@ public final class TabStrip: NSView {
   public var editsSelectedTab = false {
     didSet {
       if !editsSelectedTab { endEditing() }
+
+      for cell in cells.values { cell.updateAppearance() }
     }
   }
   /// Shown in the empty field, and its accessibility label.
