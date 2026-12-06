@@ -74,6 +74,7 @@ final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     editor.addSubview(strip)
     strip.hasGlassTrack = false
     strip.titleFont = .systemFont(ofSize: NSFont.smallSystemFontSize)
+    strip.loneTabWidth = nil
 
     NSLayoutConstraint.activate([
       strip.topAnchor.constraint(equalTo: editor.safeAreaLayoutGuide.topAnchor, constant: 8),

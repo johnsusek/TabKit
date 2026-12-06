@@ -39,6 +39,9 @@ public final class TabStrip: NSView {
       field.setAccessibilityLabel(fieldPlaceholder)
     }
   }
+  /// Gives a lone tab this width, centered in the window as far as the strip allows and without a track, like Safari's
+  /// address field. Nil stretches it across the strip.
+  public var loneTabWidth: CGFloat? { didSet { needsLayout = true } }
   /// Never less than the room the close and pin buttons need.
   public var minimumTabWidth: CGFloat = 190 {
     didSet {
@@ -171,14 +174,14 @@ public final class TabStrip: NSView {
       if !isMember && reorder.index != nil { tabCount += 1 }
     }
 
-    let layout = heldLayout ?? TabRowLayout(availableWidth: available, tabCount: tabCount, minimumTabWidth: minimumTabWidth, overflowControlWidth: Self.buttonWidth)
+    let layout = heldLayout ?? makeLayout(availableWidth: available, tabCount: tabCount)
     rowLayout = layout
     scroll.frame = NSRect(x: 0, y: 0, width: layout.viewportWidth, height: bounds.height)
     track.frame = scroll.frame.insetBy(dx: 0, dy: Self.trackVerticalInset)
     track.cornerRadius = track.frame.height / 2
-    track.isHidden = group.items.isEmpty || hasGlassTrack
+    track.isHidden = group.items.isEmpty || hasGlassTrack || layout.hasLoneTab
     glassTrack.frame = track.frame
-    glassTrack.isHidden = group.items.isEmpty || !hasGlassTrack
+    glassTrack.isHidden = group.items.isEmpty || !hasGlassTrack || layout.hasLoneTab
     row.frame = NSRect(x: 0, y: 0, width: layout.documentWidth, height: bounds.height)
     overflow.frame = NSRect(x: scroll.frame.maxX, y: 0, width: layout.overflowWidth, height: bounds.height)
     add.frame = NSRect(x: overflow.frame.maxX, y: 0, width: addWidth, height: bounds.height)
@@ -240,6 +243,11 @@ public final class TabStrip: NSView {
     }
   }
 
+  func makeLayout(availableWidth: CGFloat, tabCount: Int) -> TabRowLayout {
+    let windowCenter = window.map { convert(NSPoint(x: $0.frame.width / 2, y: 0), from: nil).x } ?? availableWidth / 2
+    return TabRowLayout(availableWidth: availableWidth, tabCount: tabCount, minimumTabWidth: minimumTabWidth, overflowControlWidth: Self.buttonWidth, loneTabWidth: loneTabWidth, loneTabCenter: windowCenter)
+  }
+
   public override func updateTrackingAreas() {
     super.updateTrackingAreas()
 
@@ -272,10 +280,11 @@ public final class TabStrip: NSView {
     guard let window, let rowLayout else { return }
 
     let pointer = window.mouseLocationOutsideOfEventStream
-    let index = Int(floor(row.convert(pointer, from: nil).x / rowLayout.tabWidth))
+    let x = row.convert(pointer, from: nil).x
+    let index = rowLayout.index(at: x, count: group.items.count)
     var hovered: String?
 
-    if reorder == nil, scroll.frame.contains(convert(pointer, from: nil)), group.items.indices.contains(index) { hovered = group.items[index].id }
+    if reorder == nil, scroll.frame.contains(convert(pointer, from: nil)), rowLayout.frame(at: index, height: bounds.height).contains(NSPoint(x: x, y: 0)), group.items.indices.contains(index) { hovered = group.items[index].id }
 
     for (id, cell) in cells { cell.isHovered = id == hovered }
   }

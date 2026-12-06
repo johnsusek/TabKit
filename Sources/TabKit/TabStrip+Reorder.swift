@@ -125,7 +125,7 @@ extension TabStrip {
     scrollTowardEdge(near: convert(sender.draggingLocation, from: nil))
     let arrives = reorder.source != nil && !group.items.contains { $0.id == reorder.id }
     let count = group.items.count + (arrives ? 1 : 0)
-    let slots = TabRowLayout(availableWidth: rowLayout.availableWidth, tabCount: count, minimumTabWidth: minimumTabWidth, overflowControlWidth: Self.buttonWidth)
+    let slots = makeLayout(availableWidth: rowLayout.availableWidth, tabCount: count)
     let center = row.convert(sender.draggingLocation, from: nil).x - reorder.grab.x + slots.tabWidth / 2
     let index = slots.index(at: center, count: count)
 

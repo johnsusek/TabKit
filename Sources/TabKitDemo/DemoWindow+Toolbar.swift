@@ -55,6 +55,8 @@ extension DemoWindow: NSToolbarDelegate, NSToolbarItemValidation {
     // A glass track blurs the text that scrolls under the toolbar, where a fill would let it show through the tabs.
     strip.hasGlassTrack = true
     strip.titleFont = .systemFont(ofSize: NSFont.systemFontSize)
+    // Safari's lone address field, measured at 2x.
+    strip.loneTabWidth = 280
     item.view = strip
     updatePageTop()
     // A visible title holds its space and pushes the whole strip into the toolbar's overflow menu.
