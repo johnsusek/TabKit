@@ -263,11 +263,11 @@ final class TabCell: StripButton {
   }
 
   private var titleFont: NSFont {
-    let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+    let font = strip?.titleFont ?? .systemFont(ofSize: NSFont.smallSystemFontSize)
     return isPreview ? NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) : font
   }
 
-  private func updateAppearance() {
+  func updateAppearance() {
     guard let item else { return }
 
     let foreground: NSColor

@@ -55,7 +55,6 @@ final class TabField: NSTextField, NSTextFieldDelegate {
     isBezeled = false
     drawsBackground = false
     focusRingType = .default
-    font = .systemFont(ofSize: NSFont.smallSystemFontSize)
     usesSingleLineMode = true
     lineBreakMode = .byTruncatingTail
     cell?.isScrollable = true

@@ -73,6 +73,7 @@ final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     strip.translatesAutoresizingMaskIntoConstraints = false
     editor.addSubview(strip)
     strip.hasGlassTrack = false
+    strip.titleFont = .systemFont(ofSize: NSFont.smallSystemFontSize)
 
     NSLayoutConstraint.activate([
       strip.topAnchor.constraint(equalTo: editor.safeAreaLayoutGuide.topAnchor, constant: 8),

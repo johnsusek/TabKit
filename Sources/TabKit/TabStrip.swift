@@ -11,6 +11,13 @@ public final class TabStrip: NSView {
   /// Items the host adds to the end of a tab's context menu, built fresh for each menu.
   public var menuItems: (String) -> [NSMenuItem] = { _ in [] }
   public var showsNewTab = true { didSet { needsLayout = true } }
+  /// The tabs' titles and the address field, larger in a toolbar to match its controls.
+  public var titleFont = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize) {
+    didSet {
+      field.font = titleFont
+      for cell in cells.values { cell.updateAppearance() }
+    }
+  }
   /// Draws the track as glass instead of a fill, for a strip over content, such as one in a toolbar that content scrolls under.
   public var hasGlassTrack = false { didSet { needsLayout = true } }
   /// Whether a tab dragged off the strip floats free, to drop on another strip or outside the app's windows. When false, a dragged
@@ -88,6 +95,7 @@ public final class TabStrip: NSView {
 
     addSubview(overflow)
     field.isHidden = true
+    field.font = titleFont
     field.onEnd = { [weak self] in self?.finishEditing(submitting: $0) }
     row.addSubview(field)
     addSubview(add)
