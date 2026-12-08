@@ -100,6 +100,8 @@ final class TabCell: StripButton {
     addSubview(pinButton)
 
     titleWidth = titleStack.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -2 * Self.controlSpace)
+    // A new cell starts at width zero, where a required cap would conflict with the stack's own spacing.
+    titleWidth.priority = .init(999)
 
     NSLayoutConstraint.activate([
       titleStack.centerXAnchor.constraint(equalTo: centerXAnchor),
