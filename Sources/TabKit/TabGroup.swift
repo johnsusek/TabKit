@@ -53,28 +53,13 @@ public struct TabGroup: Equatable {
       if let index = index(of: selection) { items[index].hasActivity = false }
     }
   }
-  public private(set) var previewID: String?
 
   public init() {}
 
   public var selected: TabItem? { items.first { $0.id == selection } }
 
-  public mutating func open(_ item: TabItem, preview: Bool = false, selecting: Bool = true) {
-    let preview = preview && !item.isPinned
-
-    if index(of: item.id) != nil {
-      if !preview { promote(item.id) }
-    } else if preview, let index = index(of: previewID) {
-      let replacesSelection = selection == previewID
-      items[index] = item
-      previewID = item.id
-
-      if replacesSelection { selection = item.id }
-    } else {
-      items.append(item)
-
-      if preview { previewID = item.id }
-    }
+  public mutating func open(_ item: TabItem, selecting: Bool = true) {
+    if index(of: item.id) == nil { items.append(item) }
 
     if selecting || selection == nil { selection = item.id }
   }
@@ -100,7 +85,6 @@ public struct TabGroup: Equatable {
 
     if selection == id { selection = items.isEmpty ? nil : items[max(0, index - 1)].id }
 
-    promote(id)
     return removed
   }
 
@@ -118,16 +102,10 @@ public struct TabGroup: Equatable {
 
   public mutating func closeLeft(of id: String) { closeUnpinned(around: id) { $0 < $1 } }
 
-  public mutating func promote(_ id: String) {
-    if previewID == id { previewID = nil }
-  }
-
   public mutating func setPinned(_ isPinned: Bool, for id: String) {
     guard let index = index(of: id) else { return }
 
     items[index].isPinned = isPinned
-
-    if isPinned { promote(id) }
   }
 
   public mutating func setTitle(_ title: String, for id: String) {
@@ -159,11 +137,10 @@ public struct TabGroup: Equatable {
     if let index = index(of: id) { items[index].hasActivity = hasActivity }
   }
 
-  /// Puts a tab from another group at a position as a kept, selected tab, replacing a tab with the same id.
+  /// Puts a tab from another group at a position as the selected tab, replacing a tab with the same id.
   public mutating func insert(_ item: TabItem, at destination: Int) {
     items.removeAll { $0.id == item.id }
     items.insert(item, at: min(max(0, destination), items.count))
-    promote(item.id)
     selection = item.id
   }
 
@@ -181,7 +158,6 @@ public struct TabGroup: Equatable {
     case .closeOthers(let id): closeOthers(keeping: id)
     case .closeRight(let id): closeRight(of: id)
     case .closeLeft(let id): closeLeft(of: id)
-    case .promote(let id): promote(id)
     case .move(let id, let destination): move(id, to: destination)
     case .adopt(let item, let destination): insert(item, at: destination)
     case .release(let id): close(id)
@@ -198,7 +174,6 @@ public struct TabGroup: Equatable {
     items.removeAll { closing.contains($0.id) }
 
     if selection != nil, index(of: selection) == nil { selection = id }
-    if index(of: previewID) == nil { previewID = nil }
   }
 
   private func index(of id: String?) -> Int? { items.firstIndex { $0.id == id } }
@@ -211,7 +186,6 @@ public enum TabAction: Equatable {
   case closeRight(String)
   case closeLeft(String)
   case togglePin(String)
-  case promote(String)
   case move(String, to: Int)
   /// A tab dragged in from another strip was dropped at a position.
   case adopt(TabItem, at: Int)

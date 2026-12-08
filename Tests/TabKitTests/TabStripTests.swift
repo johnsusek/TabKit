@@ -209,7 +209,7 @@ import Testing
 
   @Test func contextMenuOffersWhatAppliesToTheTab() {
     let strip = makeStrip(width: 800, tabs: ["first", "second"])
-    strip.group.open(.init(id: "preview", title: "Preview"), preview: true)
+    strip.group.open(.init(id: "third", title: "Third"))
 
     func actions(_ id: String, enabled: Bool) -> [TabAction] {
       strip.contextMenu(for: id)?.items.filter { $0.isEnabled == enabled }.compactMap { $0.representedObject as? TabAction } ?? []
@@ -219,8 +219,7 @@ import Testing
     #expect(actions("first", enabled: true) == [.close("first"), .closeOthers("first"), .closeRight("first"), .togglePin("first")])
     #expect(actions("first", enabled: false) == [.closeLeft("first")])
     #expect(actions("second", enabled: true) == [.close("second"), .closeOthers("second"), .closeRight("second"), .closeLeft("second"), .togglePin("second")])
-    #expect(actions("preview", enabled: true) == [.close("preview"), .closeOthers("preview"), .closeLeft("preview"), .promote("preview"), .togglePin("preview")])
-    #expect(actions("preview", enabled: false) == [.closeRight("preview")])
+    #expect(actions("third", enabled: false) == [.closeRight("third")])
     #expect(strip.contextMenu(for: "missing") == nil)
   }
 
@@ -229,16 +228,6 @@ import Testing
     strip.group.select("second")
     strip.layoutSubtreeIfNeeded()
     #expect(strip.group.items.map { strip.cells[$0.id]?.showsLeadingDivider } == [false, false, false, true])
-  }
-
-  @Test func aPreviewTitleIsItalicUntilPromoted() throws {
-    let strip = makeStrip(width: 600, tabs: [])
-    strip.group.open(.init(id: "file", title: "File"), preview: true)
-    let cell = try #require(strip.cells["file"])
-    #expect(cell.titleLabel.font?.fontDescriptor.symbolicTraits.contains(.italic) == true)
-
-    strip.group.promote("file")
-    #expect(cell.titleLabel.font?.fontDescriptor.symbolicTraits.contains(.italic) == false)
   }
 
   @Test func anInactiveWindowDimsTitleAndIconTogether() throws {

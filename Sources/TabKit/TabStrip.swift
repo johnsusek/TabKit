@@ -138,7 +138,7 @@ public final class TabStrip: NSView {
         row.addSubview(cell)
       }
 
-      cells[item.id]?.apply(item, isPreview: group.previewID == item.id, selected: shownSelection == item.id, active: window?.isKeyWindow == true)
+      cells[item.id]?.apply(item, selected: shownSelection == item.id, active: window?.isKeyWindow == true)
     }
 
     if order.count > oldOrder.count { heldLayout = nil }

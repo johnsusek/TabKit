@@ -43,7 +43,7 @@ final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     strip.fieldPlaceholder = String(localized: .fieldPlaceholder)
     // In the toolbar, a narrow window leaves the strip this wide and its own overflow menu takes over, rather than the toolbar's.
     strip.widthAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
-    files.onOpen = { [weak self] item, preview in self?.update { $0.open(item, preview: preview) } }
+    files.onOpen = { [weak self] item in self?.update { $0.open(item) } }
     (page.documentView as? NSTextView)?.isEditable = false
     (page.documentView as? NSTextView)?.textContainerInset = NSSize(width: 16, height: 12)
     page.translatesAutoresizingMaskIntoConstraints = false

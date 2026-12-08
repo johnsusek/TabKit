@@ -21,7 +21,6 @@ final class TabCell: StripButton {
   private let divider = NSBox()
   private let titleStack = NSStackView()
   private var item: TabItem?
-  private var isPreview = false
   private var middleButtonIsDown = false
   private var titleWidth: NSLayoutConstraint!
   /// The title's point size while the strip edits its selected tab, which sizes the controls like Safari's; nil sizes them like Xcode's.
@@ -114,7 +113,7 @@ final class TabCell: StripButton {
     (super.accessibilityChildren() ?? []) + ([closeButton] + buttons.reversed() + [pinButton]).filter { !$0.isHidden }
   }
 
-  func apply(_ item: TabItem, isPreview: Bool, selected: Bool, active: Bool) {
+  func apply(_ item: TabItem, selected: Bool, active: Bool) {
     if self.item == nil || self.item?.icon != item.icon {
       switch item.icon {
       case .symbol(let name):
@@ -134,7 +133,6 @@ final class TabCell: StripButton {
     if self.item?.buttons != item.buttons { makeButtons(item.buttons) }
 
     self.item = item
-    self.isPreview = isPreview
     self.selected = selected
     isWindowActive = active
     toolTip = item.toolTip ?? item.title
@@ -146,7 +144,7 @@ final class TabCell: StripButton {
 
     if item.hasActivity { help.append(String(localized: .tabActivity)) }
     if item.isEdited { help.append(String(localized: .tabEdited)) }
-    if item.isPinned { help.append(String(localized: .tabPinned)) } else if isPreview { help.append(String(localized: .tabPreview)) }
+    if item.isPinned { help.append(String(localized: .tabPinned)) }
 
     setAccessibilityHelp(help.isEmpty ? nil : ListFormatter.localizedString(byJoining: help))
     updateAppearance()
@@ -209,11 +207,7 @@ final class TabCell: StripButton {
       if next.type == .leftMouseUp {
         guard bounds.contains(convert(point, from: nil)) else { return }
 
-        pressed()
-
-        if next.clickCount == 2 && isPreview { strip?.onAction(.promote(id)) }
-
-        return
+        return pressed()
       }
 
       guard abs(point.x - start.x) < 4, abs(point.y - start.y) < 4 else {
@@ -297,10 +291,7 @@ final class TabCell: StripButton {
     return image
   }
 
-  private var titleFont: NSFont {
-    let font = strip?.titleFont ?? .systemFont(ofSize: NSFont.smallSystemFontSize)
-    return isPreview ? NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) : font
-  }
+  private var titleFont: NSFont { strip?.titleFont ?? .systemFont(ofSize: NSFont.smallSystemFontSize) }
 
   func updateAppearance() {
     guard let item else { return }

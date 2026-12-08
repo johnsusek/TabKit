@@ -1,9 +1,9 @@
 import AppKit
 import TabKit
 
-/// The sidebar's file list. A click previews a file and a double-click keeps it open.
+/// The sidebar's file list. Selecting a file opens it in a tab.
 final class DemoFiles: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
-  var onOpen: (TabItem, Bool) -> Void = { _, _ in }
+  var onOpen: (TabItem) -> Void = { _ in }
 
   private let files = [("Package.swift", "swift"), ("TabRowLayout.swift", "swift"), ("README.md", "doc.text")]
   private let table = NSTableView()
@@ -20,8 +20,7 @@ final class DemoFiles: NSViewController, NSTableViewDataSource, NSTableViewDeleg
     table.dataSource = self
     table.delegate = self
     table.target = self
-    table.action = #selector(previewFile)
-    table.doubleAction = #selector(openFile)
+    table.action = #selector(openFile)
     table.setAccessibilityLabel(String(localized: .filesLabel))
   }
 
@@ -56,19 +55,15 @@ final class DemoFiles: NSViewController, NSTableViewDataSource, NSTableViewDeleg
   func tableViewSelectionDidChange(_ notification: Notification) {
     guard NSApp.currentEvent?.type == .keyDown, files.indices.contains(table.selectedRow) else { return }
 
-    open(table.selectedRow, preview: true)
-  }
-
-  @objc private func previewFile() {
-    if files.indices.contains(table.clickedRow) { open(table.clickedRow, preview: true) }
+    open(table.selectedRow)
   }
 
   @objc private func openFile() {
-    if files.indices.contains(table.clickedRow) { open(table.clickedRow, preview: false) }
+    if files.indices.contains(table.clickedRow) { open(table.clickedRow) }
   }
 
-  private func open(_ row: Int, preview: Bool) {
+  private func open(_ row: Int) {
     let (name, symbol) = files[row]
-    onOpen(TabItem(id: name, title: name, icon: .symbol(symbol), fieldText: "~/Demo/\(name)"), preview)
+    onOpen(TabItem(id: name, title: name, icon: .symbol(symbol), fieldText: "~/Demo/\(name)"))
   }
 }
