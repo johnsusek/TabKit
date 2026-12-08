@@ -46,7 +46,7 @@ public final class TabStrip: NSView {
   public weak var centeringView: NSView? { didSet { needsLayout = true } }
   /// With `centersTabs`, the selected tab is at least this wide while the strip has room, like Safari's address field.
   public var selectedTabMinimumWidth: CGFloat = 280 { didSet { needsLayout = true } }
-  /// Never less than the room the close and pin buttons need.
+  /// Never less than the room the close and pin buttons need. Centered tabs ignore it and shrink to their icons, like Safari's.
   public var minimumTabWidth: CGFloat = 190 {
     didSet {
       minimumTabWidth = max(TabCell.minimumWidth, minimumTabWidth)
@@ -271,12 +271,14 @@ public final class TabStrip: NSView {
 
       if let centeringView, centeringView.window === window { reference = centeringView.convert(centeringView.bounds, to: nil) }
 
-      // Safari's compact tabs, measured on macOS 27.2: each is a quarter of the window, less about 15pt.
+      // Safari's compact tabs, measured on macOS 27.2: each is a quarter of the window less about 15pt. Short of room, the
+      // selected tab is a third of the window less 149pt, never under 128pt.
       let center = convert(NSPoint(x: reference.midX, y: 0), from: nil).x
-      centered = CenteredTabs(tabWidth: reference.width / 4 - 15.33, selectedMinimumWidth: selectedTabMinimumWidth, center: center)
+      let crowdedSelectedWidth = min(selectedTabMinimumWidth, max(128, reference.width / 3 - 149))
+      centered = CenteredTabs(tabWidth: reference.width / 4 - 15.33, selectedMinimumWidth: selectedTabMinimumWidth, crowdedSelectedWidth: crowdedSelectedWidth, center: center)
     }
 
-    return TabRowLayout(availableWidth: availableWidth, tabCount: tabCount, minimumTabWidth: minimumTabWidth, overflowControlWidth: Self.buttonWidth, centered: centered)
+    return TabRowLayout(availableWidth: availableWidth, tabCount: tabCount, minimumTabWidth: centered == nil ? minimumTabWidth : TabCell.minimumWidth, overflowControlWidth: Self.buttonWidth, centered: centered)
   }
 
   public override func updateTrackingAreas() {

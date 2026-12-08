@@ -1,10 +1,11 @@
 import Foundation
 
-/// Centered tabs, like Safari's compact tabs: each is `tabWidth` wide when there's room, the selected one at least
-/// `selectedMinimumWidth`, centered on `center`.
+/// Centered tabs, like Safari's compact tabs: each is `tabWidth` wide and the selected one at least `selectedMinimumWidth` while
+/// there's room. Short of room, the selected tab takes `crowdedSelectedWidth` and the others shrink, down to their icons.
 struct CenteredTabs {
   var tabWidth: CGFloat
   var selectedMinimumWidth: CGFloat
+  var crowdedSelectedWidth: CGFloat
   var center: CGFloat
 }
 
@@ -23,26 +24,41 @@ struct TabRowLayout {
 
   init(availableWidth: CGFloat, tabCount: Int, minimumTabWidth: CGFloat, overflowControlWidth: CGFloat, centered: CenteredTabs? = nil) {
     let count = CGFloat(max(1, tabCount))
+    let others = count - 1
+    let minimumWidth = tabCount == 0 ? 0 : minimumTabWidth * others + (centered?.crowdedSelectedWidth ?? minimumTabWidth)
     self.availableWidth = availableWidth
-    overflowWidth = minimumTabWidth * CGFloat(tabCount) > availableWidth ? min(availableWidth, overflowControlWidth) : 0
+    hasLoneTab = centered != nil && tabCount == 1
+    overflowWidth = !hasLoneTab && minimumWidth > availableWidth ? min(availableWidth, overflowControlWidth) : 0
     let fitWidth = availableWidth - overflowWidth
 
-    guard let centered, overflowWidth == 0 else {
+    guard let centered else {
       tabWidth = max(minimumTabWidth, fitWidth / count)
       selectedWidth = tabWidth
       viewportX = 0
       viewportWidth = fitWidth
       documentWidth = max(fitWidth, tabWidth * CGFloat(tabCount))
-      hasLoneTab = false
       return
     }
 
-    tabWidth = max(minimumTabWidth, min(centered.tabWidth, fitWidth / count))
-    selectedWidth = max(tabWidth, min(centered.selectedMinimumWidth, fitWidth - tabWidth * (count - 1)))
-    viewportWidth = tabWidth * (count - 1) + selectedWidth
+    let roomySelectedWidth = max(centered.tabWidth, centered.selectedMinimumWidth)
+
+    if hasLoneTab {
+      selectedWidth = min(roomySelectedWidth, fitWidth)
+      tabWidth = selectedWidth
+    } else if overflowWidth > 0 {
+      selectedWidth = centered.crowdedSelectedWidth
+      tabWidth = minimumTabWidth
+    } else if centered.tabWidth * others + roomySelectedWidth <= fitWidth {
+      selectedWidth = roomySelectedWidth
+      tabWidth = centered.tabWidth
+    } else {
+      selectedWidth = min(max(fitWidth / count, centered.crowdedSelectedWidth), fitWidth - minimumTabWidth * others)
+      tabWidth = min(centered.tabWidth, (fitWidth - selectedWidth) / others)
+    }
+
+    documentWidth = tabWidth * others + selectedWidth
+    viewportWidth = min(fitWidth, documentWidth)
     viewportX = min(max(0, centered.center - viewportWidth / 2), fitWidth - viewportWidth)
-    documentWidth = viewportWidth
-    hasLoneTab = tabCount == 1
   }
 
   func frame(at index: Int, height: CGFloat) -> CGRect {

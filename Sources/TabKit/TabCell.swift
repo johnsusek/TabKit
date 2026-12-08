@@ -4,6 +4,8 @@ final class TabCell: StripButton {
   private static let controlSpace: CGFloat = 24
   private static let iconSize: CGFloat = 14
   private static let titleGap: CGFloat = 4
+  /// Safari drops an unselected tab's title below about this width and shows only its icon.
+  private static let titledMinimumWidth: CGFloat = 95
   static let minimumWidth = 2 * controlSpace
   static let dotSize = NSImage.SymbolConfiguration(pointSize: 7, weight: .regular)
   static let dotImage = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(dotSize)
@@ -46,6 +48,8 @@ final class TabCell: StripButton {
       updateAppearance()
     }
   }
+
+  private var isCompact: Bool { !selected && bounds.width < Self.titledMinimumWidth }
 
   var isHovered = false {
     didSet {
@@ -172,6 +176,7 @@ final class TabCell: StripButton {
     let titleInset = -2 * (bounds.maxX - (buttons.last ?? pinButton).frame.minX + Self.titleGap)
 
     if titleWidth.constant != titleInset { titleWidth.constant = titleInset }
+    if isCompact != titleLabel.isHidden { updateAppearance() }
   }
 
   private func makeButtons(_ items: [TabButton]) {
@@ -333,10 +338,13 @@ final class TabCell: StripButton {
     closeButton.isHidden = !showsControls
     dot.isHidden = showsControls || !(item.hasActivity || item.isEdited)
     dot.contentTintColor = item.hasActivity ? .controlAccentColor : foreground
-    pinButton.isHidden = !showsControls && !item.isPinned
+    // An icon-only tab keeps room for its icon and close button only.
+    titleLabel.isHidden = isCompact
+    titleWidth.isActive = !isCompact
+    pinButton.isHidden = isCompact || (!showsControls && !item.isPinned)
 
     for button in buttons {
-      button.isHidden = !showsControls
+      button.isHidden = isCompact || !showsControls
       button.contentTintColor = controlTint
     }
 

@@ -62,6 +62,23 @@ import Testing
     #expect(frames(strip) == [0, 300])
   }
 
+  @Test func crowdedCenteredTabsShowOnlyTheirIcons() throws {
+    _ = NSApplication.shared
+    let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 700, height: TabStrip.height), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let strip = makeStrip(width: 400, tabs: ["first", "second", "third", "fourth"])
+    strip.centersTabs = true
+    window.contentView = NSView()
+    window.contentView?.addSubview(strip)
+    strip.layoutSubtreeIfNeeded()
+
+    let selected = try #require(strip.group.selection.flatMap { strip.cells[$0] })
+    let others = strip.cells.values.filter { $0 !== selected }
+    #expect(selected.frame.width == 128)
+    #expect(!selected.titleLabel.isHidden)
+    #expect(others.allSatisfy { $0.titleLabel.isHidden && $0.frame.width < 95 })
+  }
+
   @Test func onlyAMiddleClickThatEndsOnTheTabClosesIt() throws {
     _ = NSApplication.shared
     let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 600, height: TabStrip.height), styleMask: [.borderless], backing: .buffered, defer: false)
