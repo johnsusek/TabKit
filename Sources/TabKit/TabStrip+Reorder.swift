@@ -57,9 +57,9 @@ extension TabStrip {
     guard let reorder, let rowLayout else { return }
 
     scrollTowardEdge(near: convert(pointer, from: nil))
-    let limit = rowLayout.documentWidth - rowLayout.tabWidth
-    let slideX = min(max(0, row.convert(pointer, from: nil).x - reorder.grab.x), limit)
-    let index = rowLayout.index(at: slideX + rowLayout.tabWidth / 2, count: group.items.count)
+    let width = cells[reorder.id]?.frame.width ?? rowLayout.tabWidth
+    let slideX = min(max(0, row.convert(pointer, from: nil).x - reorder.grab.x), rowLayout.documentWidth - width)
+    let index = rowLayout.slot(forTabAt: slideX, width: width, count: group.items.count)
 
     if index != reorder.index { animatesNextLayout = true }
 
@@ -126,8 +126,7 @@ extension TabStrip {
     let arrives = reorder.source != nil && !group.items.contains { $0.id == reorder.id }
     let count = group.items.count + (arrives ? 1 : 0)
     let slots = makeLayout(availableWidth: rowLayout.availableWidth, tabCount: count)
-    let center = row.convert(sender.draggingLocation, from: nil).x - reorder.grab.x + slots.tabWidth / 2
-    let index = slots.index(at: center, count: count)
+    let index = slots.slot(forTabAt: row.convert(sender.draggingLocation, from: nil).x - reorder.grab.x, width: slots.tabWidth, count: count)
 
     if reorder.index != index {
       self.reorder?.index = index

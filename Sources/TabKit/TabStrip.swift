@@ -39,11 +39,13 @@ public final class TabStrip: NSView {
       field.setAccessibilityLabel(fieldPlaceholder)
     }
   }
-  /// Gives a lone tab this width, centered on `loneTabCenteringView` as far as the strip allows and without a track, like
-  /// Safari's address field. Nil stretches it across the strip.
-  public var loneTabWidth: CGFloat? { didSet { needsLayout = true } }
-  /// The view a lone tab centers on, such as the panel the strip's toolbar item sits over. Nil centers it in the window.
-  public weak var loneTabCenteringView: NSView? { didSet { needsLayout = true } }
+  /// Sizes the tabs to the window and centers them on `centeringView` as far as the strip allows, like Safari's compact tabs,
+  /// instead of stretching them across the strip. A lone tab has no track.
+  public var centersTabs = false { didSet { needsLayout = true } }
+  /// The view centered tabs center on and size to, such as the panel the strip's toolbar item sits over. Nil uses the window.
+  public weak var centeringView: NSView? { didSet { needsLayout = true } }
+  /// With `centersTabs`, the selected tab is at least this wide while the strip has room, like Safari's address field.
+  public var selectedTabMinimumWidth: CGFloat = 280 { didSet { needsLayout = true } }
   /// Never less than the room the close and pin buttons need.
   public var minimumTabWidth: CGFloat = 190 {
     didSet {
@@ -189,9 +191,25 @@ public final class TabStrip: NSView {
       if !isMember && reorder.index != nil { tabCount += 1 }
     }
 
-    let layout = heldLayout ?? makeLayout(availableWidth: available, tabCount: tabCount)
+    // A lifted tab leaves its slot: the slot stays open at the drop index, or the other tabs refit while the tab floats outside the strip.
+    var displayed = group.items.map(\.id)
+    var selection = shownSelection
+
+    for (id, cell) in cells { cell.selected = id == selection }
+
+    if let reorder {
+      displayed.removeAll { $0 == reorder.id }
+
+      if let index = reorder.index { displayed.insert(reorder.id, at: min(index, displayed.count)) }
+    }
+
+    var layout = heldLayout ?? makeLayout(availableWidth: available, tabCount: tabCount)
+    layout.selectedIndex = displayed.firstIndex { $0 == selection }
     rowLayout = layout
-    scroll.frame = NSRect(x: 0, y: 0, width: layout.viewportWidth, height: bounds.height)
+
+    if selection == reorder?.id { selection = nil }
+
+    scroll.frame = NSRect(x: layout.viewportX, y: 0, width: layout.viewportWidth, height: bounds.height)
     track.frame = scroll.frame.insetBy(dx: 0, dy: Self.trackVerticalInset)
     track.cornerRadius = track.frame.height / 2
     track.isHidden = group.items.isEmpty || hasGlassTrack || layout.hasLoneTab
@@ -203,19 +221,6 @@ public final class TabStrip: NSView {
     add.isHidden = !showsNewTab
     overflow.isHidden = layout.overflowWidth == 0
     field.isHidden = editingID == nil
-
-    // A lifted tab leaves its slot: the slot stays open at the drop index, or the other tabs refit while the tab floats outside the strip.
-    var displayed = group.items.map(\.id)
-    var selection = shownSelection
-
-    for (id, cell) in cells { cell.selected = id == selection }
-
-    if let reorder {
-      displayed.removeAll { $0 == reorder.id }
-
-      if let index = reorder.index { displayed.insert(reorder.id, at: min(index, displayed.count)) }
-      if selection == reorder.id { selection = nil }
-    }
 
     let animates = animatesNextLayout && !resized && window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     animatesNextLayout = false
@@ -259,11 +264,19 @@ public final class TabStrip: NSView {
   }
 
   func makeLayout(availableWidth: CGFloat, tabCount: Int) -> TabRowLayout {
-    var center = window.map { convert(NSPoint(x: $0.frame.width / 2, y: 0), from: nil).x } ?? availableWidth / 2
+    var centered: CenteredTabs?
 
-    if let reference = loneTabCenteringView, reference.window === window { center = convert(NSPoint(x: reference.bounds.midX, y: 0), from: reference).x }
+    if centersTabs, let window {
+      var reference = NSRect(x: 0, y: 0, width: window.frame.width, height: 0)
 
-    return TabRowLayout(availableWidth: availableWidth, tabCount: tabCount, minimumTabWidth: minimumTabWidth, overflowControlWidth: Self.buttonWidth, loneTabWidth: loneTabWidth, loneTabCenter: center)
+      if let centeringView, centeringView.window === window { reference = centeringView.convert(centeringView.bounds, to: nil) }
+
+      // Safari's compact tabs, measured on macOS 27.2: each is a quarter of the window, less about 15pt.
+      let center = convert(NSPoint(x: reference.midX, y: 0), from: nil).x
+      centered = CenteredTabs(tabWidth: reference.width / 4 - 15.33, selectedMinimumWidth: selectedTabMinimumWidth, center: center)
+    }
+
+    return TabRowLayout(availableWidth: availableWidth, tabCount: tabCount, minimumTabWidth: minimumTabWidth, overflowControlWidth: Self.buttonWidth, centered: centered)
   }
 
   public override func updateTrackingAreas() {
@@ -308,7 +321,8 @@ public final class TabStrip: NSView {
   }
 
   func requestClose(_ id: String, withPointer: Bool) {
-    if withPointer { heldLayout = rowLayout }
+    // Xcode keeps the widths until the pointer leaves, so the next close button lands under it. Centered tabs refit at once.
+    if withPointer && !centersTabs { heldLayout = rowLayout }
 
     onAction(.close(id))
   }
@@ -341,8 +355,9 @@ public final class TabStrip: NSView {
     menuMonitor = nil
     guard let window else { return }
 
-    NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: window)
-    NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: window)
+    for notification in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.didResizeNotification] {
+      NotificationCenter.default.removeObserver(self, name: notification, object: window)
+    }
   }
 
   public override func viewDidMoveToWindow() {
@@ -354,6 +369,9 @@ public final class TabStrip: NSView {
     for notification in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
       NotificationCenter.default.addObserver(self, selector: #selector(updateActivity), name: notification, object: window)
     }
+
+    // Centered tabs size to the window, which can change without the strip changing size.
+    NotificationCenter.default.addObserver(self, selector: #selector(windowDidResize), name: NSWindow.didResizeNotification, object: window)
 
     // A toolbar takes a right-click on its items for its own menu before the tab sees it.
     menuMonitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
@@ -378,6 +396,10 @@ public final class TabStrip: NSView {
     for cell in cells.values { cell.isWindowActive = active }
 
     if active, let selected = group.selected, selected.hasActivity { onAction(.select(selected.id)) }
+  }
+
+  @objc private func windowDidResize() {
+    if centersTabs { needsLayout = true }
   }
 
   @objc private func newTabPressed() { onNewTab() }

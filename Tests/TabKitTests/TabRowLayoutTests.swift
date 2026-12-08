@@ -1,3 +1,4 @@
+import Foundation
 @testable import TabKit
 import Testing
 
@@ -28,21 +29,44 @@ import Testing
     #expect(layout.index(at: 700, count: 3) == 2)
   }
 
-  @Test func aLoneTabTakesItsWidthCenteredAsFarAsTheRowAllows() {
-    let centered = TabRowLayout(availableWidth: 600, tabCount: 1, minimumTabWidth: 190, overflowControlWidth: 28, loneTabWidth: 280, loneTabCenter: 300)
-    #expect(centered.hasLoneTab)
-    #expect(centered.frame(at: 0, height: 30).minX == 160)
-    #expect(centered.index(at: 300, count: 1) == 0)
+  @Test func centeredTabsTakeTheirWidthCenteredAsFarAsTheRowAllows() {
+    let centered = TabRowLayout(availableWidth: 1000, tabCount: 2, minimumTabWidth: 190, overflowControlWidth: 28, centered: CenteredTabs(tabWidth: 300, selectedMinimumWidth: 280, center: 500))
+    #expect(!centered.hasLoneTab)
+    #expect(centered.viewportWidth == 600)
+    #expect(centered.viewportX == 200)
+    #expect(centered.documentWidth == 600)
 
-    let clamped = TabRowLayout(availableWidth: 600, tabCount: 1, minimumTabWidth: 190, overflowControlWidth: 28, loneTabWidth: 280, loneTabCenter: 550)
-    #expect(clamped.frame(at: 0, height: 30).maxX == 600)
+    let clamped = TabRowLayout(availableWidth: 1000, tabCount: 2, minimumTabWidth: 190, overflowControlWidth: 28, centered: CenteredTabs(tabWidth: 300, selectedMinimumWidth: 280, center: 900))
+    #expect(clamped.viewportX == 400)
 
-    let narrow = TabRowLayout(availableWidth: 200, tabCount: 1, minimumTabWidth: 190, overflowControlWidth: 28, loneTabWidth: 280, loneTabCenter: 100)
-    #expect(!narrow.hasLoneTab)
-    #expect(narrow.tabWidth == 200)
+    let crowded = TabRowLayout(availableWidth: 500, tabCount: 2, minimumTabWidth: 190, overflowControlWidth: 28, centered: CenteredTabs(tabWidth: 300, selectedMinimumWidth: 280, center: 250))
+    #expect(crowded.tabWidth == 250)
+    #expect(crowded.viewportX == 0)
+  }
 
-    let two = TabRowLayout(availableWidth: 600, tabCount: 2, minimumTabWidth: 190, overflowControlWidth: 28, loneTabWidth: 280, loneTabCenter: 300)
-    #expect(!two.hasLoneTab)
-    #expect(two.tabWidth == 300)
+  @Test func theSelectedCenteredTabKeepsItsMinimumWhileThereIsRoom() {
+    var layout = TabRowLayout(availableWidth: 1000, tabCount: 3, minimumTabWidth: 190, overflowControlWidth: 28, centered: CenteredTabs(tabWidth: 200, selectedMinimumWidth: 280, center: 500))
+    layout.selectedIndex = 1
+    #expect(layout.viewportWidth == 680)
+    #expect(layout.frame(at: 1, height: 30) == CGRect(x: 200, y: 0, width: 280, height: 30))
+    #expect(layout.frame(at: 2, height: 30).minX == 480)
+    #expect(layout.index(at: 199, count: 3) == 0)
+    #expect(layout.index(at: 470, count: 3) == 1)
+    #expect(layout.index(at: 481, count: 3) == 2)
+
+    let tight = TabRowLayout(availableWidth: 420, tabCount: 2, minimumTabWidth: 190, overflowControlWidth: 28, centered: CenteredTabs(tabWidth: 200, selectedMinimumWidth: 280, center: 210))
+    #expect(tight.selectedWidth == 220)
+
+    let lone = TabRowLayout(availableWidth: 1000, tabCount: 1, minimumTabWidth: 190, overflowControlWidth: 28, centered: CenteredTabs(tabWidth: 200, selectedMinimumWidth: 280, center: 500))
+    #expect(lone.hasLoneTab)
+    #expect(lone.viewportWidth == 280)
+    #expect(lone.viewportX == 360)
+  }
+
+  @Test func aDraggedTabDropsIntoTheSlotNearestItsCenter() {
+    let layout = TabRowLayout(availableWidth: 600, tabCount: 3, minimumTabWidth: 190, overflowControlWidth: 28)
+    #expect(layout.slot(forTabAt: 0, width: 200, count: 3) == 0)
+    #expect(layout.slot(forTabAt: 101, width: 200, count: 3) == 1)
+    #expect(layout.slot(forTabAt: 380, width: 280, count: 3) == 2)
   }
 }
