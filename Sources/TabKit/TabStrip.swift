@@ -78,6 +78,7 @@ public final class TabStrip: NSView {
   private var heldLayout: TabRowLayout?
   private var revealsSelection = false
   private var tracking: NSTrackingArea?
+  private var menuMonitor: Any?
 
   public init() {
     super.init(frame: .zero)
@@ -120,6 +121,18 @@ public final class TabStrip: NSView {
 
   // In a toolbar, a press on the strip would otherwise move the window instead of reaching the tab.
   public override var mouseDownCanMoveWindow: Bool { false }
+
+  /// A press beside the tabs moves the window, and a double-click there does what a title bar's does.
+  public override func mouseDown(with event: NSEvent) {
+    guard let window else { return }
+    guard event.clickCount == 2 else { return window.performDrag(with: event) }
+
+    switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+    case "Minimize": window.miniaturize(nil)
+    case "None": break
+    default: window.zoom(nil)
+    }
+  }
 
   private func groupChanged(from old: TabGroup) {
     let selectionChanged = old.selection != group.selection
@@ -323,6 +336,9 @@ public final class TabStrip: NSView {
   public override func viewWillMove(toWindow newWindow: NSWindow?) {
     super.viewWillMove(toWindow: newWindow)
 
+    if let menuMonitor { NSEvent.removeMonitor(menuMonitor) }
+
+    menuMonitor = nil
     guard let window else { return }
 
     NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: window)
@@ -337,6 +353,20 @@ public final class TabStrip: NSView {
 
     for notification in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
       NotificationCenter.default.addObserver(self, selector: #selector(updateActivity), name: notification, object: window)
+    }
+
+    // A toolbar takes a right-click on its items for its own menu before the tab sees it.
+    menuMonitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
+      guard let self, event.window === window, event.type == .rightMouseDown || event.modifierFlags.contains(.control) else { return event }
+
+      var hit = window.contentView?.superview?.hitTest(event.locationInWindow)
+
+      while let view = hit, !(view is TabCell) { hit = view.superview }
+
+      guard let cell = hit as? TabCell, cell.isDescendant(of: self), let menu = contextMenu(for: cell.id) else { return event }
+
+      NSMenu.popUpContextMenu(menu, with: event, for: cell)
+      return nil
     }
   }
 

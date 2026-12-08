@@ -3,6 +3,7 @@ import AppKit
 final class TabCell: StripButton {
   private static let controlSpace: CGFloat = 24
   private static let iconSize: CGFloat = 14
+  private static let titleGap: CGFloat = 4
   static let minimumWidth = 2 * controlSpace
   static let dotSize = NSImage.SymbolConfiguration(pointSize: 7, weight: .regular)
   static let dotImage = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(dotSize)
@@ -164,9 +165,13 @@ final class TabCell: StripButton {
     for (index, button) in buttons.enumerated() {
       button.frame = pinButton.frame.offsetBy(dx: -spacing * CGFloat(index + 1), dy: 0)
     }
+
+    // The title stays centered, so it keeps clear of the outermost button on the busier trailing side on both sides.
+    let titleInset = -2 * (bounds.maxX - (buttons.last ?? pinButton).frame.minX + Self.titleGap)
+
+    if titleWidth.constant != titleInset { titleWidth.constant = titleInset }
   }
 
-  /// The title keeps clear of the buttons on both sides, so it stays centered.
   private func makeButtons(_ items: [TabButton]) {
     buttons.forEach { $0.removeFromSuperview() }
     buttons = items.map { item in
@@ -178,7 +183,6 @@ final class TabCell: StripButton {
       addSubview(button)
       return button
     }
-    titleWidth.constant = -2 * Self.controlSpace * CGFloat(1 + items.count)
     needsLayout = true
   }
 

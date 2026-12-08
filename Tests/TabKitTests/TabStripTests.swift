@@ -156,6 +156,18 @@ import Testing
     #expect(cell.closeButton.frame.minX == 2)
   }
 
+  @Test func aLongTitleKeepsClearOfTheButtons() throws {
+    let strip = makeStrip(width: 300, tabs: [])
+    strip.titleFont = .systemFont(ofSize: 13)
+    strip.editsSelectedTab = true
+    strip.group.open(.init(id: "long", title: String(repeating: "Long title ", count: 20), buttons: [.init(id: "reload", symbol: "arrow.clockwise", label: "Reload")]))
+    strip.layoutSubtreeIfNeeded()
+    let cell = try #require(strip.cells["long"])
+    cell.layoutSubtreeIfNeeded()
+    let reload = try #require(cell.buttons.first)
+    #expect(try #require(cell.titleLabel.superview).frame.maxX <= reload.frame.minX - 4)
+  }
+
   @Test func aPinnedTabShowsItsPinWithoutHover() throws {
     let strip = makeStrip(width: 600, tabs: ["first", "second"])
     strip.group.setPinned(true, for: "first")
