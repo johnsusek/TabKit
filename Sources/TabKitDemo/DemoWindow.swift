@@ -72,7 +72,7 @@ final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     strip.removeFromSuperview()
     strip.translatesAutoresizingMaskIntoConstraints = false
     editor.addSubview(strip)
-    strip.hasGlassTrack = false
+    strip.blursBehindTrack = false
     strip.titleFont = .systemFont(ofSize: NSFont.smallSystemFontSize)
     strip.centersTabs = false
 

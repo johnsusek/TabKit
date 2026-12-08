@@ -18,8 +18,9 @@ public final class TabStrip: NSView {
       for cell in cells.values { cell.updateAppearance() }
     }
   }
-  /// Draws the track as glass instead of a fill, for a strip over content, such as one in a toolbar that content scrolls under.
-  public var hasGlassTrack = false { didSet { needsLayout = true } }
+  /// Blurs what's behind the track, for a strip over content, such as one in a toolbar that content scrolls under. Only the
+  /// selected tab is glass.
+  public var blursBehindTrack = false { didSet { needsLayout = true } }
   /// Whether a tab dragged off the strip floats free, to drop on another strip or outside the app's windows. When false, a dragged
   /// tab only slides along its own row.
   public var allowsTearOff = true
@@ -75,7 +76,7 @@ public final class TabStrip: NSView {
   var editingID: String?
 
   private let track = NSBox()
-  private let glassTrack = StripGlass()
+  private let trackBlur = NSVisualEffectView()
   private let add = StripButton(symbol: "plus", label: String(localized: .stripNewTab))
   private var heldLayout: TabRowLayout?
   private var revealsSelection = false
@@ -92,8 +93,14 @@ public final class TabStrip: NSView {
     track.borderWidth = 0
     track.isHidden = true
     track.setAccessibilityElement(false)
+    trackBlur.blendingMode = .withinWindow
+    trackBlur.material = .headerView
+    trackBlur.state = .active
+    trackBlur.wantsLayer = true
+    trackBlur.layer?.masksToBounds = true
+    trackBlur.setAccessibilityElement(false)
+    addSubview(trackBlur)
     addSubview(track)
-    addSubview(glassTrack)
 
     scroll.drawsBackground = false
     scroll.borderType = .noBorder
@@ -212,9 +219,10 @@ public final class TabStrip: NSView {
     scroll.frame = NSRect(x: layout.viewportX, y: 0, width: layout.viewportWidth, height: bounds.height)
     track.frame = scroll.frame.insetBy(dx: 0, dy: Self.trackVerticalInset)
     track.cornerRadius = track.frame.height / 2
-    track.isHidden = group.items.isEmpty || hasGlassTrack || layout.hasLoneTab
-    glassTrack.frame = track.frame
-    glassTrack.isHidden = group.items.isEmpty || !hasGlassTrack || layout.hasLoneTab
+    track.isHidden = group.items.isEmpty || layout.hasLoneTab
+    trackBlur.frame = track.frame
+    trackBlur.layer?.cornerRadius = track.cornerRadius
+    trackBlur.isHidden = track.isHidden || !blursBehindTrack
     row.frame = NSRect(x: 0, y: 0, width: layout.documentWidth, height: bounds.height)
     overflow.frame = NSRect(x: scroll.frame.maxX, y: 0, width: layout.overflowWidth, height: bounds.height)
     add.frame = NSRect(x: overflow.frame.maxX, y: 0, width: addWidth, height: bounds.height)

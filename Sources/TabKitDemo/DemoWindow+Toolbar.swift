@@ -53,7 +53,7 @@ extension DemoWindow: NSToolbarDelegate, NSToolbarItemValidation {
 
     strip.removeFromSuperview()
     // A glass track blurs the text that scrolls under the toolbar, where a fill would let it show through the tabs.
-    strip.hasGlassTrack = true
+    strip.blursBehindTrack = true
     strip.titleFont = .systemFont(ofSize: NSFont.systemFontSize)
     strip.centersTabs = true
     item.view = strip
