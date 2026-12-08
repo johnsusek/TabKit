@@ -25,7 +25,8 @@ final class TabCell: StripButton {
   private let titleStack = NSStackView()
   private var item: TabItem?
   private var middleButtonIsDown = false
-  private var titleWidth: NSLayoutConstraint!
+  private var titleLeading: NSLayoutConstraint!
+  private var titleTrailing: NSLayoutConstraint!
   /// The title's point size while the strip edits its selected tab, which sizes the controls like Safari's; nil sizes them like Xcode's.
   private var safariSymbolSize: CGFloat?
 
@@ -82,7 +83,7 @@ final class TabCell: StripButton {
     titleStack.addArrangedSubview(titleIcon)
     titleStack.addArrangedSubview(titleLabel)
     titleIcon.setContentCompressionResistancePriority(.required, for: .horizontal)
-    titleLabel.lineBreakMode = .byTruncatingMiddle
+    titleLabel.lineBreakMode = .byTruncatingTail
     titleLabel.maximumNumberOfLines = 1
     titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     addSubview(titleStack)
@@ -103,15 +104,16 @@ final class TabCell: StripButton {
     addSubview(closeButton)
     addSubview(pinButton)
 
-    titleWidth = titleStack.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -2 * Self.controlSpace)
-    // A new cell starts at width zero, where a required cap would conflict with the stack's own spacing.
-    titleWidth.priority = .init(999)
+    titleLeading = titleStack.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: Self.controlSpace)
+    titleTrailing = titleStack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -Self.controlSpace)
+    // A new cell starts at width zero, where required bounds would conflict with the stack's own spacing.
+    titleLeading.priority = .init(999)
+    titleTrailing.priority = .init(999)
+    // Centering gives way to the title's width, so a long title slides off center to fill the space between the controls, like Safari's.
+    let titleCenter = titleStack.centerXAnchor.constraint(equalTo: centerXAnchor)
+    titleCenter.priority = .init(200)
 
-    NSLayoutConstraint.activate([
-      titleStack.centerXAnchor.constraint(equalTo: centerXAnchor),
-      titleStack.centerYAnchor.constraint(equalTo: centerYAnchor),
-      titleWidth
-    ])
+    NSLayoutConstraint.activate([titleCenter, titleStack.centerYAnchor.constraint(equalTo: centerYAnchor), titleLeading, titleTrailing])
   }
 
   static func glassFrame(in frame: NSRect) -> NSRect { frame.insetBy(dx: 2, dy: TabStrip.trackVerticalInset + 2) }
@@ -174,10 +176,11 @@ final class TabCell: StripButton {
       button.frame = pinButton.frame.offsetBy(dx: -spacing * CGFloat(index + 1), dy: 0)
     }
 
-    // The title stays centered, so it keeps clear of the outermost button on the busier trailing side on both sides.
-    let titleInset = -2 * (bounds.maxX - (buttons.last ?? pinButton).frame.minX + Self.titleGap)
+    let leadingInset = closeButton.frame.maxX + Self.titleGap
+    let trailingInset = -(bounds.maxX - (buttons.last ?? pinButton).frame.minX + Self.titleGap)
 
-    if titleWidth.constant != titleInset { titleWidth.constant = titleInset }
+    if titleLeading.constant != leadingInset { titleLeading.constant = leadingInset }
+    if titleTrailing.constant != trailingInset { titleTrailing.constant = trailingInset }
     if isCompact != titleLabel.isHidden { updateAppearance() }
   }
 
@@ -267,7 +270,7 @@ final class TabCell: StripButton {
     let icon = titleIcon.image
     let iconWidth = icon.map { $0.size.width + titleStack.spacing } ?? 0
     let style = NSMutableParagraphStyle()
-    style.lineBreakMode = .byTruncatingMiddle
+    style.lineBreakMode = .byTruncatingTail
     let title = NSAttributedString(string: titleLabel.stringValue, attributes: [.font: titleFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: style])
     let titleSize = title.size()
     let titleWidth = min(ceil(titleSize.width), bounds.width - 2 * padding - iconWidth)
@@ -343,7 +346,8 @@ final class TabCell: StripButton {
     // An icon-only tab keeps room for its icon and close button only.
     titleLabel.isHidden = isCompact
     titleIcon.isHidden = titleIcon.image == nil || (isCompact && showsControls)
-    titleWidth.isActive = !isCompact
+    titleLeading.isActive = !isCompact
+    titleTrailing.isActive = !isCompact
     pinButton.isHidden = isCompact || (!showsControls && !item.isPinned)
 
     for button in buttons {
