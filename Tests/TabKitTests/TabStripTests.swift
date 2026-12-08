@@ -77,6 +77,13 @@ import Testing
     #expect(selected.frame.width == 128)
     #expect(!selected.titleLabel.isHidden)
     #expect(others.allSatisfy { $0.titleLabel.isHidden && $0.frame.width < 95 })
+
+    let hovered = try #require(others.first)
+    hovered.isWindowActive = true
+    hovered.isHovered = true
+    #expect(hovered.titleIcon.isHidden)
+    #expect(!hovered.closeButton.isHidden)
+    #expect(hovered.closeButton.frame.midX == hovered.bounds.midX)
   }
 
   @Test func onlyAMiddleClickThatEndsOnTheTabClosesIt() throws {
@@ -450,7 +457,9 @@ import Testing
     strip.updateHover()
     #expect(strip.minimumTabWidth == TabCell.minimumWidth)
 
-    let cell = try #require(strip.cells["first"])
+    // An unselected tab this narrow shows only its icon, so the selected tab is the one that needs both controls.
+    let cell = try #require(strip.cells["second"])
+    #expect(cell.selected)
     cell.frame.size.width = strip.minimumTabWidth
     cell.layoutSubtreeIfNeeded()
     #expect(cell.closeButton.frame.maxX <= cell.pinButton.frame.minX)

@@ -133,8 +133,6 @@ final class TabCell: StripButton {
         titleIcon.image?.size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
       case nil: titleIcon.image = nil
       }
-
-      titleIcon.isHidden = titleIcon.image == nil
     }
 
     if self.item?.buttons != item.buttons { makeButtons(item.buttons) }
@@ -166,6 +164,10 @@ final class TabCell: StripButton {
     let spacing = safariSymbolSize == nil ? Self.controlSpace : 22
     closeButton.frame = NSRect(x: selectionGlass.frame.minX + inset - 11, y: 0, width: 22, height: bounds.height)
     dot.frame = closeButton.frame
+
+    // A hovered icon-only tab shows its close button in place of the icon, like Safari's.
+    if isCompact { closeButton.frame.origin.x = bounds.midX - 11 }
+
     pinButton.frame = NSRect(x: selectionGlass.frame.maxX - inset - 11, y: 0, width: 22, height: bounds.height)
 
     for (index, button) in buttons.enumerated() {
@@ -340,6 +342,7 @@ final class TabCell: StripButton {
     dot.contentTintColor = item.hasActivity ? .controlAccentColor : foreground
     // An icon-only tab keeps room for its icon and close button only.
     titleLabel.isHidden = isCompact
+    titleIcon.isHidden = titleIcon.image == nil || (isCompact && showsControls)
     titleWidth.isActive = !isCompact
     pinButton.isHidden = isCompact || (!showsControls && !item.isPinned)
 
