@@ -61,6 +61,8 @@ final class TabField: NSTextField, NSTextFieldDelegate {
     usesSingleLineMode = true
     lineBreakMode = .byTruncatingTail
     cell?.isScrollable = true
+    // Without a content type, AutoFill offers one-time codes from Messages in the empty field.
+    contentType = .URL
     delegate = self
 
     clearButton.refusesFirstResponder = true
