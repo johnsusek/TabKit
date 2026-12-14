@@ -138,7 +138,7 @@ public final class TabStrip: NSView {
   public override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: Self.height) }
 
   // In a toolbar, a press on the strip would otherwise move the window instead of reaching the tab.
-  public override var mouseDownCanMoveWindow: Bool { false }
+  public nonisolated override var mouseDownCanMoveWindow: Bool { false }
 
   /// A press beside the tabs moves the window, and a double-click there does what a title bar's does.
   public override func mouseDown(with event: NSEvent) {
@@ -425,5 +425,5 @@ public final class TabStrip: NSView {
 }
 
 final class TabRow: NSView {
-  override var mouseDownCanMoveWindow: Bool { false }
+  nonisolated override var mouseDownCanMoveWindow: Bool { false }
 }

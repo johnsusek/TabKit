@@ -75,7 +75,7 @@ final class TabField: NSTextField, NSTextFieldDelegate {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError() }
 
-  override var mouseDownCanMoveWindow: Bool { false }
+  nonisolated override var mouseDownCanMoveWindow: Bool { false }
 
   override func layout() {
     super.layout()
