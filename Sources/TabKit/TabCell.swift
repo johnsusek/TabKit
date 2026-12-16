@@ -3,7 +3,7 @@ import AppKit
 final class TabCell: StripButton {
   private static let controlSpace: CGFloat = 24
   private static let iconSize: CGFloat = 14
-  private static let titleGap: CGFloat = 4
+  private static let titleGap: CGFloat = 2
   /// Safari drops an unselected tab's title below about this width and shows only its icon.
   private static let titledMinimumWidth: CGFloat = 95
   static let minimumWidth = 2 * controlSpace
@@ -161,9 +161,9 @@ final class TabCell: StripButton {
     super.layout()
     selectionGlass.frame = Self.glassFrame(in: bounds)
     divider.frame = NSRect(x: 0, y: bounds.height / 4, width: 1, height: bounds.height / 2)
-    // Safari centers its controls a point inside its capsule's end caps and spaces them 22pt apart.
+    // Safari centers its controls a point inside its capsule's end caps and spaces them 20pt apart.
     let inset = safariSymbolSize == nil ? 11 : selectionGlass.frame.height / 2 + 1
-    let spacing = safariSymbolSize == nil ? Self.controlSpace : 22
+    let spacing = safariSymbolSize == nil ? Self.controlSpace : 20
     closeButton.frame = NSRect(x: selectionGlass.frame.minX + inset - 11, y: 0, width: 22, height: bounds.height)
     dot.frame = closeButton.frame
 
