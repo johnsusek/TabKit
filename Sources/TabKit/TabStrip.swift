@@ -35,11 +35,8 @@ public final class TabStrip: NSView {
   }
   /// Called with the field's text as the user types, and with nil once editing ends.
   public var onFieldChange: (String?) -> Void = { _ in }
-  /// Offered each key command in the field before the field's own handling, such as `moveDown(_:)` for a host's suggestions;
-  /// returning true marks it handled.
-  public var fieldCommand: (Selector) -> Bool = { _ in false }
-  /// The address field, for a host to place suggestions under.
-  public var fieldView: NSView { field }
+  /// The address field, for a host's `suggestionsDelegate`.
+  public var fieldView: NSTextField { field }
   /// Shown in the empty field, and its accessibility label.
   public var fieldPlaceholder = "" {
     didSet {
@@ -122,7 +119,6 @@ public final class TabStrip: NSView {
     field.font = titleFont
     field.onEnd = { [weak self] in self?.finishEditing(submitting: $0) }
     field.onChange = { [weak self] in self?.onFieldChange($0) }
-    field.command = { [weak self] in self?.fieldCommand($0) == true }
     row.addSubview(field)
     addSubview(add)
     add.target = self

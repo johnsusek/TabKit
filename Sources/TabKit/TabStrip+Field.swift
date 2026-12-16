@@ -47,7 +47,6 @@ final class TabField: NSTextField, NSTextFieldDelegate {
 
   var onEnd: (_ submitting: Bool) -> Void = { _ in }
   var onChange: (String) -> Void = { _ in }
-  var command: (Selector) -> Bool = { _ in false }
   let clearButton = StripButton(symbol: "xmark.circle.fill", label: String(localized: .fieldClear))
 
   init() {
@@ -90,8 +89,6 @@ final class TabField: NSTextField, NSTextFieldDelegate {
   }
 
   func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-    if command(selector) { return true }
-
     switch selector {
     case #selector(NSResponder.insertNewline(_:)): onEnd(true)
     case #selector(NSResponder.cancelOperation(_:)): onEnd(false)
