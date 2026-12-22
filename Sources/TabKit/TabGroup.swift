@@ -30,12 +30,15 @@ public struct TabItem: Equatable, Identifiable {
   public var fieldText: String?
   /// Buttons shown on hover, right to left starting beside the pin.
   public var buttons: [TabButton]
+  /// A temporary tab the next preview replaces, like Xcode's and VS Code's, shown with an italic title.
+  public var isPreview: Bool
   /// Activity the user hasn't seen, such as a change made while the tab was in the background or its window was not key. Selecting the tab clears it.
   public fileprivate(set) var hasActivity = false
   public fileprivate(set) var isPinned = false
 
-  public init(id: String, title: String, icon: Icon? = nil, toolTip: String? = nil, isEdited: Bool = false, fieldText: String? = nil, buttons: [TabButton] = [], isPinned: Bool = false) {
+  public init(id: String, title: String, icon: Icon? = nil, toolTip: String? = nil, isEdited: Bool = false, fieldText: String? = nil, buttons: [TabButton] = [], isPreview: Bool = false, isPinned: Bool = false) {
     self.id = id
+    self.isPreview = isPreview
     self.title = title
     self.icon = icon
     self.toolTip = toolTip
