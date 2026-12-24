@@ -345,7 +345,7 @@ final class TabCell: StripButton {
     let showsControls = isWindowActive && (isHovered || hasFocus)
     closeButton.isHidden = !showsControls
     dot.isHidden = showsControls || !(item.hasActivity || item.isEdited)
-    dot.contentTintColor = item.hasActivity ? .controlAccentColor : foreground
+    dot.contentTintColor = .controlAccentColor
     // An icon-only tab keeps room for its icon and close button only.
     titleLabel.isHidden = isCompact
     titleIcon.isHidden = titleIcon.image == nil || (isCompact && showsControls)
