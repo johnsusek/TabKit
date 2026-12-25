@@ -216,7 +216,7 @@ import Testing
     #expect(stack.frame.maxX <= reload.frame.minX - 2)
   }
 
-  @Test func aPinnedTabShowsItsPinAtTheTrailingEndInPlaceOfTheCloseButton() throws {
+  @Test func aPinnedTabShowsItsPinAtTheTrailingEndBesideTheCloseButton() throws {
     let strip = makeStrip(width: 600, tabs: ["first", "second"])
     strip.group.setPinned(true, for: "first")
     let cell = try #require(strip.cells["first"])
@@ -224,7 +224,7 @@ import Testing
     cell.isHovered = true
     cell.layoutSubtreeIfNeeded()
     #expect(!cell.pinButton.isHidden)
-    #expect(cell.closeButton.isHidden)
+    #expect(!cell.closeButton.isHidden)
     #expect(cell.pinButton.frame.midX > cell.bounds.midX)
 
     cell.pinButton.performClick(nil)
@@ -232,7 +232,7 @@ import Testing
     #expect(strip.group.items.first?.isPinned == false)
   }
 
-  @Test func keyboardFocusFollowsThePinAndCloseButtonsThroughTheirSharedSlot() throws {
+  @Test func unpinningMovesKeyboardFocusFromThePinToTheCloseButton() throws {
     _ = NSApplication.shared
     let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 600, height: TabStrip.height), styleMask: [.borderless], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
@@ -252,10 +252,6 @@ import Testing
     #expect(window.firstResponder === cell.closeButton)
     #expect(!cell.closeButton.isHidden)
     #expect(cell.pinButton.isHidden)
-
-    cell.apply(pinnedItem, selected: false, active: true)
-    #expect(window.firstResponder === cell.pinButton)
-    #expect(cell.closeButton.isHidden)
   }
 
   @Test func aPinnedTabHidesItsPinWithoutHover() throws {

@@ -15,7 +15,7 @@ final class TabCell: StripButton {
   let titleIcon = NSImageView()
   let titleLabel = NSTextField(labelWithString: "")
   let closeButton = StripButton(symbol: "xmark", label: String(localized: .tabClose))
-  /// Shows left of the tab buttons on a hovered pinned tab, which hides its close button until unpinned.
+  /// Shows left of the tab buttons on a hovered pinned tab.
   let pinButton = StripButton(symbol: "pin.fill", label: String(localized: .tabUnpin), pointSize: 9)
   private(set) var buttons: [StripButton] = []
   /// Marks activity or unsaved changes in the accent color.
@@ -380,17 +380,12 @@ final class TabCell: StripButton {
 
     let controlTint = safariSize == nil ? nil : foreground
     closeButton.contentTintColor = controlTint
-    // Pinning swaps the close button for the pin, so keyboard focus moves to the one that now shows before the other hides and drops focus to the window.
-    let (slotButton, retiredButton) = item.isPinned ? (pinButton, closeButton) : (closeButton, pinButton)
-
-    if retiredButton.hasKeyboardFocus {
-      slotButton.isHidden = false
-      window?.makeFirstResponder(slotButton)
-    }
+    // Unpinning hides the pin, so keyboard focus moves to the close button before it drops to the window.
+    if !item.isPinned && pinButton.hasKeyboardFocus { window?.makeFirstResponder(closeButton) }
 
     let hasFocus = ([self, closeButton, pinButton] + buttons).contains { $0.hasKeyboardFocus }
     let showsControls = isWindowActive && (isHovered || hasFocus)
-    closeButton.isHidden = !showsControls || item.isPinned
+    closeButton.isHidden = !showsControls
     dot.isHidden = showsControls || !(item.hasActivity || item.isEdited)
     dot.contentTintColor = .controlAccentColor
     // An icon-only tab keeps room for its icon and close button only.
