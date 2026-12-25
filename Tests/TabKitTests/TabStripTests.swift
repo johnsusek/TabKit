@@ -115,6 +115,28 @@ import Testing
     #expect(strip.group.items.map(\.id) == ["first", "last"])
   }
 
+  @Test func hoverControlsTruncateATitleThatJustFitsInsteadOfSlidingIt() throws {
+    let strip = makeStrip(width: 600, tabs: [])
+    strip.group.open(.init(id: "plan", title: "new-conversation-screen-plan.md", icon: .symbol("doc"), buttons: [.init(id: "reload", symbol: "arrow.clockwise", label: "Reload")]))
+    strip.layoutSubtreeIfNeeded()
+    let cell = try #require(strip.cells["plan"])
+    cell.isWindowActive = true
+
+    for width in stride(from: CGFloat(150), through: 400, by: 10) {
+      cell.isHovered = false
+      cell.frame.size.width = width
+      cell.layoutSubtreeIfNeeded()
+      let stack = try #require(cell.titleLabel.superview)
+      let restingMinX = stack.frame.minX
+
+      cell.isHovered = true
+      cell.layoutSubtreeIfNeeded()
+      #expect(stack.frame.minX >= restingMinX - 0.5, "width \(width)")
+      let reload = try #require(cell.buttons.first)
+      #expect(stack.frame.maxX <= reload.frame.minX, "width \(width)")
+    }
+  }
+
   @Test func hoverRevealsCloseWithoutMovingAShortTitle() throws {
     let strip = makeStrip(width: 600, tabs: ["first", "second"])
     let cell = try #require(strip.cells["first"])
