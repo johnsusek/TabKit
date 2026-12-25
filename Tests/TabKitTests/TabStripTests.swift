@@ -223,6 +223,7 @@ import Testing
     let pinnedItem = try #require(pinned.items.first)
 
     cell.apply(pinnedItem, selected: false, active: true)
+    cell.isHovered = true
     #expect(window.makeFirstResponder(cell.pinButton))
 
     cell.apply(item, selected: false, active: true)
@@ -235,11 +236,12 @@ import Testing
     #expect(cell.closeButton.isHidden)
   }
 
-  @Test func aPinnedTabShowsItsPinWithoutHover() throws {
+  @Test func aPinnedTabHidesItsPinWithoutHover() throws {
     let strip = makeStrip(width: 600, tabs: ["first", "second"])
     strip.group.setPinned(true, for: "first")
     let cell = try #require(strip.cells["first"])
-    #expect(!cell.pinButton.isHidden)
+    cell.isWindowActive = true
+    #expect(cell.pinButton.isHidden)
     #expect(cell.closeButton.isHidden)
   }
 

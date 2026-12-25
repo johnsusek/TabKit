@@ -15,7 +15,7 @@ final class TabCell: StripButton {
   let titleIcon = NSImageView()
   let titleLabel = NSTextField(labelWithString: "")
   let closeButton = StripButton(symbol: "xmark", label: String(localized: .tabClose))
-  /// Takes the close button's place on a pinned tab, which closes only once unpinned.
+  /// Takes the close button's place on a hovered pinned tab, which closes only once unpinned.
   let pinButton = StripButton(symbol: "pin.fill", label: String(localized: .tabUnpin), pointSize: 9)
   private(set) var buttons: [StripButton] = []
   /// Marks activity or unsaved changes in the accent color.
@@ -144,10 +144,12 @@ final class TabCell: StripButton {
         titleIcon.image?.size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
       case nil: titleIcon.image = nil
       }
+
+      // The title's leading inset depends on whether there is an icon.
+      needsLayout = true
     }
 
     if self.item?.buttons != item.buttons { makeButtons(item.buttons) }
-    if self.item?.isPinned != item.isPinned { needsLayout = true }
 
     self.item = item
     self.selected = selected
@@ -175,9 +177,12 @@ final class TabCell: StripButton {
     let spacing = safariSymbolSize == nil ? Self.controlSpace : 20
     closeButton.frame = NSRect(x: selectionGlass.frame.minX + inset - 11, y: 0, width: 22, height: bounds.height)
     let trailingSlot = NSRect(x: selectionGlass.frame.maxX - inset - 11, y: 0, width: 22, height: bounds.height)
-    let leadingInset = closeButton.frame.maxX + Self.titleGap
-    // A pinned tab's pin holds the leading slot, so its dot moves to the trailing one.
-    dot.frame = item?.isPinned == true ? trailingSlot : closeButton.frame
+    // The icon sits in the close button's slot and gives way to it on hover, like Safari's.
+    var leadingInset = closeButton.frame.maxX + Self.titleGap
+
+    if let icon = titleIcon.image { leadingInset = closeButton.frame.midX - icon.size.width / 2 }
+
+    dot.frame = trailingSlot
 
     // A hovered icon-only tab shows its close button in place of the icon, like Safari's.
     if isCompact { closeButton.frame.origin.x = bounds.midX - 11 }
@@ -199,6 +204,14 @@ final class TabCell: StripButton {
     }
 
     if isCompact != titleLabel.isHidden { updateAppearance() }
+
+    updateIconYield()
+  }
+
+  /// Fades a title icon that shares the leading slot with a showing close or pin button; a short centered title keeps its icon.
+  private func updateIconYield() {
+    let slotShows = !closeButton.isHidden || !pinButton.isHidden
+    titleIcon.alphaValue = slotShows && !isCompact && titleStack.frame.minX < closeButton.frame.maxX ? 0 : 1
   }
 
   private func makeButtons(_ items: [TabButton]) {
@@ -377,7 +390,7 @@ final class TabCell: StripButton {
     titleIcon.isHidden = titleIcon.image == nil || (isCompact && showsControls)
     titleLeading.isActive = !isCompact
     titleTrailing.isActive = !isCompact
-    pinButton.isHidden = !item.isPinned || (isCompact && !showsControls)
+    pinButton.isHidden = !item.isPinned || !showsControls
 
     for button in buttons {
       button.isHidden = isCompact || !showsControls
@@ -389,9 +402,12 @@ final class TabCell: StripButton {
     if isCompact {
       trailingSlots = 0
     } else if showsControls {
-      trailingSlots = buttons.count
+      // Keeps the dot's slot while hovered, so the title holds still.
+      trailingSlots = max(buttons.count, item.hasActivity || item.isEdited ? 1 : 0)
     } else {
-      trailingSlots = item.isPinned && !dot.isHidden ? 1 : 0
+      trailingSlots = dot.isHidden ? 0 : 1
     }
+
+    updateIconYield()
   }
 }
