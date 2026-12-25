@@ -15,7 +15,7 @@ final class TabCell: StripButton {
   let titleIcon = NSImageView()
   let titleLabel = NSTextField(labelWithString: "")
   let closeButton = StripButton(symbol: "xmark", label: String(localized: .tabClose))
-  /// Shows at the trailing end of a hovered pinned tab, which hides its close button until unpinned.
+  /// Shows left of the tab buttons on a hovered pinned tab, which hides its close button until unpinned.
   let pinButton = StripButton(symbol: "pin.fill", label: String(localized: .tabUnpin), pointSize: 9)
   private(set) var buttons: [StripButton] = []
   /// Marks activity or unsaved changes in the accent color.
@@ -189,11 +189,10 @@ final class TabCell: StripButton {
     // A hovered icon-only tab shows its close button in place of the icon, like Safari's.
     if isCompact { closeButton.frame.origin.x = bounds.midX - 11 }
 
-    pinButton.frame = trailingSlot
-    let firstButtonSlot = item?.isPinned == true ? 1 : 0
+    pinButton.frame = trailingSlot.offsetBy(dx: -spacing * CGFloat(buttons.count), dy: 0)
 
     for (index, button) in buttons.enumerated() {
-      button.frame = trailingSlot.offsetBy(dx: -spacing * CGFloat(index + firstButtonSlot), dy: 0)
+      button.frame = trailingSlot.offsetBy(dx: -spacing * CGFloat(index), dy: 0)
     }
 
     var trailingInset = -(bounds.maxX - selectionGlass.frame.maxX + Self.edgePadding)
