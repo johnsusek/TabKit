@@ -31,6 +31,8 @@ final class TabCell: StripButton {
   private var titleTrailing: NSLayoutConstraint!
   /// The title's point size while the strip edits its selected tab, which sizes the controls like Safari's; nil sizes them like Xcode's.
   private var safariSymbolSize: CGFloat?
+  /// Where the title starts with no controls showing, which it keeps when they appear.
+  private var restingTitleMinX: CGFloat?
   /// How many control slots at the trailing end are showing, which is all the room the title gives up there.
   private var trailingSlots = 0 {
     didSet {
@@ -198,11 +200,18 @@ final class TabCell: StripButton {
 
     if trailingSlots > 0 { trailingInset = -(bounds.maxX - trailingSlot.minX + spacing * CGFloat(trailingSlots - 1) + Self.titleGap) }
 
+    let resting = ([closeButton, pinButton] + buttons).allSatisfy(\.isHidden)
+
+    // Controls appearing at the trailing end truncate the title rather than sliding it left.
+    if !resting, let restingTitleMinX { leadingInset = max(leadingInset, restingTitleMinX) }
+
     if titleLeading.constant != leadingInset || titleTrailing.constant != trailingInset {
       titleLeading.constant = leadingInset
       titleTrailing.constant = trailingInset
       super.layout()
     }
+
+    if resting && !isCompact { restingTitleMinX = titleStack.frame.minX }
 
     if isCompact != titleLabel.isHidden { updateAppearance() }
 
