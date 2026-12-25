@@ -1,6 +1,6 @@
 import AppKit
 
-/// A symbol button the host adds to a tab, shown on hover beside the pin. Pressing it reports `.button`.
+/// A symbol button the host adds to a tab, shown on hover at the tab's trailing end. Pressing it reports `.button`.
 public struct TabButton: Equatable, Identifiable {
   public let id: String
   public var symbol: String
@@ -31,7 +31,7 @@ public struct TabItem: Equatable, Identifiable {
   public var isEdited: Bool
   /// The text a strip with `editsSelectedTab` shows in its field, such as the address of a web page.
   public var fieldText: String?
-  /// Buttons shown on hover, right to left starting beside the pin.
+  /// Buttons shown on hover, right to left from the tab's trailing end.
   public var buttons: [TabButton]
   /// A temporary tab the next preview replaces, like Xcode's and VS Code's, shown with an italic title.
   public var isPreview: Bool

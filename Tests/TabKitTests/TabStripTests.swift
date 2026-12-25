@@ -115,28 +115,25 @@ import Testing
     #expect(strip.group.items.map(\.id) == ["first", "last"])
   }
 
-  @Test func hoverRevealsCloseAndPinWithoutMovingTheTitle() throws {
+  @Test func hoverRevealsCloseWithoutMovingAShortTitle() throws {
     let strip = makeStrip(width: 600, tabs: ["first", "second"])
     let cell = try #require(strip.cells["first"])
     cell.isWindowActive = true
     cell.layoutSubtreeIfNeeded()
     let title = cell.titleLabel.frame
     #expect(cell.closeButton.isHidden)
-    #expect(cell.pinButton.isHidden)
 
     cell.isHovered = true
     cell.layoutSubtreeIfNeeded()
     #expect(!cell.closeButton.isHidden)
-    #expect(!cell.pinButton.isHidden)
     #expect(cell.titleLabel.frame == title)
     #expect(cell.closeButton.frame.maxX <= cell.convert(title, from: cell.titleLabel.superview).minX)
-    #expect(cell.pinButton.frame.minX >= cell.convert(title, from: cell.titleLabel.superview).maxX)
 
     cell.isWindowActive = false
     #expect(cell.closeButton.isHidden)
   }
 
-  @Test func hostButtonsSitLeftOfThePinOnHoverAndReportPresses() throws {
+  @Test func hostButtonsSitAtTheTrailingEndOnHoverAndReportPresses() throws {
     let strip = makeStrip(width: 600, tabs: ["first", "second"])
     var pressed: [TabAction] = []
     strip.onAction = { pressed.append($0) }
@@ -152,7 +149,7 @@ import Testing
     cell.layoutSubtreeIfNeeded()
     let title = cell.convert(cell.titleLabel.frame, from: cell.titleLabel.superview)
     #expect(!reload.isHidden && !share.isHidden)
-    #expect(reload.frame.maxX <= cell.pinButton.frame.minX)
+    #expect(reload.frame.maxX <= cell.bounds.maxX)
     #expect(share.frame.maxX <= reload.frame.minX)
     #expect(share.frame.minX >= title.maxX)
     #expect(cell.hitTest(NSPoint(x: reload.frame.midX, y: reload.frame.midY)) === reload)
@@ -171,8 +168,7 @@ import Testing
     let glass = TabCell.glassFrame(in: cell.bounds)
     let reload = try #require(cell.buttons.first)
     #expect(cell.closeButton.frame.midX == glass.minX + glass.height / 2 + 1)
-    #expect(cell.pinButton.frame.midX == glass.maxX - glass.height / 2 - 1)
-    #expect(reload.frame.midX == cell.pinButton.frame.midX - 22)
+    #expect(reload.frame.midX == glass.maxX - glass.height / 2 - 1)
     #expect(cell.closeButton.image?.size == NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 12, weight: .medium))?.size)
 
     strip.editsSelectedTab = false
@@ -180,16 +176,63 @@ import Testing
     #expect(cell.closeButton.frame.minX == 2)
   }
 
-  @Test func aLongTitleKeepsClearOfTheButtons() throws {
+  @Test func aLongTitleRunsUnderHiddenButtonsAndKeepsClearOfShownOnes() throws {
     let strip = makeStrip(width: 300, tabs: [])
     strip.titleFont = .systemFont(ofSize: 13)
     strip.editsSelectedTab = true
     strip.group.open(.init(id: "long", title: String(repeating: "Long title ", count: 20), buttons: [.init(id: "reload", symbol: "arrow.clockwise", label: "Reload")]))
     strip.layoutSubtreeIfNeeded()
     let cell = try #require(strip.cells["long"])
+    cell.isWindowActive = true
     cell.layoutSubtreeIfNeeded()
     let reload = try #require(cell.buttons.first)
-    #expect(try #require(cell.titleLabel.superview).frame.maxX <= reload.frame.minX - 4)
+    let stack = try #require(cell.titleLabel.superview)
+    #expect(stack.frame.maxX > reload.frame.minX)
+
+    cell.isHovered = true
+    cell.layoutSubtreeIfNeeded()
+    #expect(stack.frame.maxX <= reload.frame.minX - 2)
+  }
+
+  @Test func aPinnedTabShowsItsPinInPlaceOfTheCloseButton() throws {
+    let strip = makeStrip(width: 600, tabs: ["first", "second"])
+    strip.group.setPinned(true, for: "first")
+    let cell = try #require(strip.cells["first"])
+    cell.isWindowActive = true
+    cell.isHovered = true
+    cell.layoutSubtreeIfNeeded()
+    #expect(!cell.pinButton.isHidden)
+    #expect(cell.closeButton.isHidden)
+    #expect(cell.pinButton.frame == cell.closeButton.frame)
+
+    cell.pinButton.performClick(nil)
+    #expect(cell.pinButton.isHidden)
+    #expect(strip.group.items.first?.isPinned == false)
+  }
+
+  @Test func keyboardFocusFollowsThePinAndCloseButtonsThroughTheirSharedSlot() throws {
+    _ = NSApplication.shared
+    let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 600, height: TabStrip.height), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let strip = makeStrip(width: 600, tabs: ["first", "second"])
+    window.contentView = strip
+    let cell = try #require(strip.cells["first"])
+    let item = try #require(strip.group.items.first)
+    var pinned = strip.group
+    pinned.setPinned(true, for: "first")
+    let pinnedItem = try #require(pinned.items.first)
+
+    cell.apply(pinnedItem, selected: false, active: true)
+    #expect(window.makeFirstResponder(cell.pinButton))
+
+    cell.apply(item, selected: false, active: true)
+    #expect(window.firstResponder === cell.closeButton)
+    #expect(!cell.closeButton.isHidden)
+    #expect(cell.pinButton.isHidden)
+
+    cell.apply(pinnedItem, selected: false, active: true)
+    #expect(window.firstResponder === cell.pinButton)
+    #expect(cell.closeButton.isHidden)
   }
 
   @Test func aPinnedTabShowsItsPinWithoutHover() throws {
@@ -213,7 +256,7 @@ import Testing
     #expect(window.makeFirstResponder(cell))
     #expect(!cell.closeButton.isHidden)
 
-    #expect(window.makeFirstResponder(cell.pinButton))
+    #expect(window.makeFirstResponder(cell.closeButton))
     #expect(!cell.closeButton.isHidden)
 
     #expect(window.makeFirstResponder(nil))
@@ -289,7 +332,7 @@ import Testing
     cell.isWindowActive = true
     cell.isHovered = true
     #expect(cell.accessibilityChildren()?.contains { $0 as? NSView === cell.closeButton } == true)
-    #expect(cell.accessibilityChildren()?.contains { $0 as? NSView === cell.pinButton } == true)
+    #expect(cell.accessibilityChildren()?.contains { $0 as? NSView === cell.pinButton } == false)
   }
 
   @Test func aSlidingTabFollowsThePointerWhileItsSlotStaysOpen() throws {
@@ -385,7 +428,7 @@ import Testing
     strip.group.setEdited(true, for: "first")
     cell.isWindowActive = true
     #expect(!cell.dot.isHidden)
-    #expect(cell.dot.contentTintColor == .labelColor)
+    #expect(cell.dot.contentTintColor == .controlAccentColor)
     #expect(cell.accessibilityHelp() == "Edited")
 
     cell.isHovered = true
@@ -421,7 +464,7 @@ import Testing
     cell.isWindowActive = true
     cell.isHovered = false
     #expect(!cell.dot.isHidden)
-    #expect(cell.dot.contentTintColor == .labelColor)
+    #expect(cell.dot.contentTintColor == .controlAccentColor)
   }
 
   @Test func theOverflowMenuMarksTabsWithActivity() throws {
@@ -457,12 +500,11 @@ import Testing
     strip.updateHover()
     #expect(strip.minimumTabWidth == TabCell.minimumWidth)
 
-    // An unselected tab this narrow shows only its icon, so the selected tab is the one that needs both controls.
     let cell = try #require(strip.cells["second"])
     #expect(cell.selected)
     cell.frame.size.width = strip.minimumTabWidth
     cell.layoutSubtreeIfNeeded()
-    #expect(cell.closeButton.frame.maxX <= cell.pinButton.frame.minX)
+    #expect(cell.closeButton.frame.maxX <= cell.bounds.maxX)
   }
 
   @Test func reassigningTheSameMinimumWidthKeepsHeldWidths() {

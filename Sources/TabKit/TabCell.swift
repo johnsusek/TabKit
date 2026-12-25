@@ -4,6 +4,7 @@ final class TabCell: StripButton {
   private static let controlSpace: CGFloat = 24
   private static let iconSize: CGFloat = 14
   private static let titleGap: CGFloat = 2
+  private static let edgePadding: CGFloat = 8
   /// Safari drops an unselected tab's title below about this width and shows only its icon.
   private static let titledMinimumWidth: CGFloat = 95
   static let minimumWidth = 2 * controlSpace
@@ -14,9 +15,10 @@ final class TabCell: StripButton {
   let titleIcon = NSImageView()
   let titleLabel = NSTextField(labelWithString: "")
   let closeButton = StripButton(symbol: "xmark", label: String(localized: .tabClose))
-  let pinButton = StripButton()
+  /// Takes the close button's place on a pinned tab, which closes only once unpinned.
+  let pinButton = StripButton(symbol: "pin.fill", label: String(localized: .tabUnpin), pointSize: 9)
   private(set) var buttons: [StripButton] = []
-  /// Marks activity in the accent color, or unsaved changes in the title's color.
+  /// Marks activity or unsaved changes in the accent color.
   let dot = NSImageView()
 
   private weak var strip: TabStrip?
@@ -29,6 +31,12 @@ final class TabCell: StripButton {
   private var titleTrailing: NSLayoutConstraint!
   /// The title's point size while the strip edits its selected tab, which sizes the controls like Safari's; nil sizes them like Xcode's.
   private var safariSymbolSize: CGFloat?
+  /// How many control slots at the trailing end are showing, which is all the room the title gives up there.
+  private var trailingSlots = 0 {
+    didSet {
+      if oldValue != trailingSlots { needsLayout = true }
+    }
+  }
 
   var showsLeadingDivider: Bool {
     get { !divider.isHidden }
@@ -120,7 +128,7 @@ final class TabCell: StripButton {
   static func glassFrame(in frame: NSRect) -> NSRect { frame.insetBy(dx: 2, dy: TabStrip.trackVerticalInset + 2) }
 
   override func accessibilityChildren() -> [Any]? {
-    (super.accessibilityChildren() ?? []) + ([closeButton] + buttons.reversed() + [pinButton]).filter { !$0.isHidden }
+    (super.accessibilityChildren() ?? []) + ([closeButton, pinButton] + buttons.reversed()).filter { !$0.isHidden }
   }
 
   func apply(_ item: TabItem, selected: Bool, active: Bool) {
@@ -139,6 +147,7 @@ final class TabCell: StripButton {
     }
 
     if self.item?.buttons != item.buttons { makeButtons(item.buttons) }
+    if self.item?.isPinned != item.isPinned { needsLayout = true }
 
     self.item = item
     self.selected = selected
@@ -146,7 +155,6 @@ final class TabCell: StripButton {
     toolTip = item.toolTip ?? item.title
     setAccessibilityLabel(item.title)
     titleLabel.stringValue = item.title
-    pinButton.setSymbol(item.isPinned ? "pin.fill" : "pin", label: String(localized: item.isPinned ? .tabUnpin : .tabPin), pointSize: 9)
 
     var help: [String] = []
 
@@ -166,22 +174,30 @@ final class TabCell: StripButton {
     let inset = safariSymbolSize == nil ? 11 : selectionGlass.frame.height / 2 + 1
     let spacing = safariSymbolSize == nil ? Self.controlSpace : 20
     closeButton.frame = NSRect(x: selectionGlass.frame.minX + inset - 11, y: 0, width: 22, height: bounds.height)
-    dot.frame = closeButton.frame
+    let trailingSlot = NSRect(x: selectionGlass.frame.maxX - inset - 11, y: 0, width: 22, height: bounds.height)
+    let leadingInset = closeButton.frame.maxX + Self.titleGap
+    // A pinned tab's pin holds the leading slot, so its dot moves to the trailing one.
+    dot.frame = item?.isPinned == true ? trailingSlot : closeButton.frame
 
     // A hovered icon-only tab shows its close button in place of the icon, like Safari's.
     if isCompact { closeButton.frame.origin.x = bounds.midX - 11 }
 
-    pinButton.frame = NSRect(x: selectionGlass.frame.maxX - inset - 11, y: 0, width: 22, height: bounds.height)
+    pinButton.frame = closeButton.frame
 
     for (index, button) in buttons.enumerated() {
-      button.frame = pinButton.frame.offsetBy(dx: -spacing * CGFloat(index + 1), dy: 0)
+      button.frame = trailingSlot.offsetBy(dx: -spacing * CGFloat(index), dy: 0)
     }
 
-    let leadingInset = closeButton.frame.maxX + Self.titleGap
-    let trailingInset = -(bounds.maxX - (buttons.last ?? pinButton).frame.minX + Self.titleGap)
+    var trailingInset = -(bounds.maxX - selectionGlass.frame.maxX + Self.edgePadding)
 
-    if titleLeading.constant != leadingInset { titleLeading.constant = leadingInset }
-    if titleTrailing.constant != trailingInset { titleTrailing.constant = trailingInset }
+    if trailingSlots > 0 { trailingInset = -(bounds.maxX - trailingSlot.minX + spacing * CGFloat(trailingSlots - 1) + Self.titleGap) }
+
+    if titleLeading.constant != leadingInset || titleTrailing.constant != trailingInset {
+      titleLeading.constant = leadingInset
+      titleTrailing.constant = trailingInset
+      super.layout()
+    }
+
     if isCompact != titleLabel.isHidden { updateAppearance() }
   }
 
@@ -343,9 +359,17 @@ final class TabCell: StripButton {
 
     let controlTint = safariSize == nil ? nil : foreground
     closeButton.contentTintColor = controlTint
+    // The pin and close buttons share a slot, so keyboard focus moves to the one that now holds it before the other hides and drops focus to the window.
+    let (slotButton, retiredButton) = item.isPinned ? (pinButton, closeButton) : (closeButton, pinButton)
+
+    if retiredButton.hasKeyboardFocus {
+      slotButton.isHidden = false
+      window?.makeFirstResponder(slotButton)
+    }
+
     let hasFocus = ([self, closeButton, pinButton] + buttons).contains { $0.hasKeyboardFocus }
     let showsControls = isWindowActive && (isHovered || hasFocus)
-    closeButton.isHidden = !showsControls
+    closeButton.isHidden = !showsControls || item.isPinned
     dot.isHidden = showsControls || !(item.hasActivity || item.isEdited)
     dot.contentTintColor = .controlAccentColor
     // An icon-only tab keeps room for its icon and close button only.
@@ -353,7 +377,7 @@ final class TabCell: StripButton {
     titleIcon.isHidden = titleIcon.image == nil || (isCompact && showsControls)
     titleLeading.isActive = !isCompact
     titleTrailing.isActive = !isCompact
-    pinButton.isHidden = isCompact || (!showsControls && !item.isPinned)
+    pinButton.isHidden = !item.isPinned || (isCompact && !showsControls)
 
     for button in buttons {
       button.isHidden = isCompact || !showsControls
@@ -361,5 +385,13 @@ final class TabCell: StripButton {
     }
 
     selectionGlass.isHidden = !selected
+
+    if isCompact {
+      trailingSlots = 0
+    } else if showsControls {
+      trailingSlots = buttons.count
+    } else {
+      trailingSlots = item.isPinned && !dot.isHidden ? 1 : 0
+    }
   }
 }

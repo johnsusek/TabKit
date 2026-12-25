@@ -55,7 +55,7 @@ public final class TabStrip: NSView {
   public weak var centeringView: NSView? { didSet { needsLayout = true } }
   /// With `centersTabs`, the selected tab is at least this wide while the strip has room, like Safari's address field.
   public var selectedTabMinimumWidth: CGFloat = 280 { didSet { needsLayout = true } }
-  /// Never less than the room the close and pin buttons need. Centered tabs ignore it and shrink to their icons, like Safari's.
+  /// Never less than the room the close button and one tab button need. Centered tabs ignore it and shrink to their icons, like Safari's.
   public var minimumTabWidth: CGFloat = 190 {
     didSet {
       minimumTabWidth = max(TabCell.minimumWidth, minimumTabWidth)
