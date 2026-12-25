@@ -15,7 +15,7 @@ final class TabCell: StripButton {
   let titleIcon = NSImageView()
   let titleLabel = NSTextField(labelWithString: "")
   let closeButton = StripButton(symbol: "xmark", label: String(localized: .tabClose))
-  /// Takes the close button's place on a hovered pinned tab, which closes only once unpinned.
+  /// Shows at the trailing end of a hovered pinned tab, which hides its close button until unpinned.
   let pinButton = StripButton(symbol: "pin.fill", label: String(localized: .tabUnpin), pointSize: 9)
   private(set) var buttons: [StripButton] = []
   /// Marks activity or unsaved changes in the accent color.
@@ -187,10 +187,11 @@ final class TabCell: StripButton {
     // A hovered icon-only tab shows its close button in place of the icon, like Safari's.
     if isCompact { closeButton.frame.origin.x = bounds.midX - 11 }
 
-    pinButton.frame = closeButton.frame
+    pinButton.frame = trailingSlot
+    let firstButtonSlot = item?.isPinned == true ? 1 : 0
 
     for (index, button) in buttons.enumerated() {
-      button.frame = trailingSlot.offsetBy(dx: -spacing * CGFloat(index), dy: 0)
+      button.frame = trailingSlot.offsetBy(dx: -spacing * CGFloat(index + firstButtonSlot), dy: 0)
     }
 
     var trailingInset = -(bounds.maxX - selectionGlass.frame.maxX + Self.edgePadding)
@@ -208,10 +209,9 @@ final class TabCell: StripButton {
     updateIconYield()
   }
 
-  /// Fades a title icon that shares the leading slot with a showing close or pin button; a short centered title keeps its icon.
+  /// Fades a title icon that shares the leading slot with a showing close button; a short centered title keeps its icon.
   private func updateIconYield() {
-    let slotShows = !closeButton.isHidden || !pinButton.isHidden
-    titleIcon.alphaValue = slotShows && !isCompact && titleStack.frame.minX < closeButton.frame.maxX ? 0 : 1
+    titleIcon.alphaValue = !closeButton.isHidden && !isCompact && titleStack.frame.minX < closeButton.frame.maxX ? 0 : 1
   }
 
   private func makeButtons(_ items: [TabButton]) {
@@ -372,7 +372,7 @@ final class TabCell: StripButton {
 
     let controlTint = safariSize == nil ? nil : foreground
     closeButton.contentTintColor = controlTint
-    // The pin and close buttons share a slot, so keyboard focus moves to the one that now holds it before the other hides and drops focus to the window.
+    // Pinning swaps the close button for the pin, so keyboard focus moves to the one that now shows before the other hides and drops focus to the window.
     let (slotButton, retiredButton) = item.isPinned ? (pinButton, closeButton) : (closeButton, pinButton)
 
     if retiredButton.hasKeyboardFocus {
@@ -403,7 +403,7 @@ final class TabCell: StripButton {
       trailingSlots = 0
     } else if showsControls {
       // Keeps the dot's slot while hovered, so the title holds still.
-      trailingSlots = max(buttons.count, item.hasActivity || item.isEdited ? 1 : 0)
+      trailingSlots = max(buttons.count + (item.isPinned ? 1 : 0), item.hasActivity || item.isEdited ? 1 : 0)
     } else {
       trailingSlots = dot.isHidden ? 0 : 1
     }

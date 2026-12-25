@@ -194,7 +194,7 @@ import Testing
     #expect(stack.frame.maxX <= reload.frame.minX - 2)
   }
 
-  @Test func aPinnedTabShowsItsPinInPlaceOfTheCloseButton() throws {
+  @Test func aPinnedTabShowsItsPinAtTheTrailingEndInPlaceOfTheCloseButton() throws {
     let strip = makeStrip(width: 600, tabs: ["first", "second"])
     strip.group.setPinned(true, for: "first")
     let cell = try #require(strip.cells["first"])
@@ -203,7 +203,7 @@ import Testing
     cell.layoutSubtreeIfNeeded()
     #expect(!cell.pinButton.isHidden)
     #expect(cell.closeButton.isHidden)
-    #expect(cell.pinButton.frame == cell.closeButton.frame)
+    #expect(cell.pinButton.frame.midX > cell.bounds.midX)
 
     cell.pinButton.performClick(nil)
     #expect(cell.pinButton.isHidden)
