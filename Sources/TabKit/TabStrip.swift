@@ -10,6 +10,10 @@ public final class TabStrip: NSView {
   public var onNewTab: () -> Void = {}
   /// Items the host adds to the end of a tab's context menu, built fresh for each menu.
   public var menuItems: (String) -> [NSMenuItem] = { _ in [] }
+  /// Called on each of the strip's own context menu items with its action, so the host can show its menu bar shortcut on it.
+  public var prepareMenuItem: (NSMenuItem, TabAction) -> Void = { _, _ in }
+  /// The close buttons' tooltip, such as one with the host's Close Tab shortcut; nil keeps the plain label.
+  public var closeToolTip: String? { didSet { cells.values.forEach { $0.closeButton.toolTip = closeToolTip ?? String(localized: .tabClose) } } }
   public var showsNewTab = true { didSet { needsLayout = true } }
   /// The tabs' titles and the address field, larger in a toolbar to match its controls.
   public var titleFont = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize) {

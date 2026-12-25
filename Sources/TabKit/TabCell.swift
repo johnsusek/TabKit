@@ -90,6 +90,7 @@ final class TabCell: StripButton {
 
     closeButton.target = self
     closeButton.action = #selector(closePressed)
+    closeButton.toolTip = strip?.closeToolTip ?? closeButton.toolTip
     pinButton.target = self
     pinButton.action = #selector(pinPressed)
 
@@ -188,6 +189,7 @@ final class TabCell: StripButton {
     buttons.forEach { $0.removeFromSuperview() }
     buttons = items.map { item in
       let button = StripButton(symbol: item.symbol, label: item.label, pointSize: safariSymbolSize ?? 10)
+      button.toolTip = item.toolTip ?? item.label
       button.identifier = NSUserInterfaceItemIdentifier(item.id)
       button.target = self
       button.action = #selector(buttonPressed)

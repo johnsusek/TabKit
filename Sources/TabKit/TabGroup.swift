@@ -5,11 +5,14 @@ public struct TabButton: Equatable, Identifiable {
   public let id: String
   public var symbol: String
   public var label: String
+  /// Shown on hover in place of the label, such as one with the host's shortcut.
+  public var toolTip: String?
 
-  public init(id: String, symbol: String, label: String) {
+  public init(id: String, symbol: String, label: String, toolTip: String? = nil) {
     self.id = id
     self.symbol = symbol
     self.label = label
+    self.toolTip = toolTip
   }
 }
 

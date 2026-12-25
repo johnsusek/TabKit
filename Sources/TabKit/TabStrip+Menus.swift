@@ -67,6 +67,7 @@ extension TabStrip {
     item.target = self
     item.representedObject = action
     item.isEnabled = enabled
+    prepareMenuItem(item, action)
     return item
   }
 
