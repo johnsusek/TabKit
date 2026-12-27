@@ -9,6 +9,9 @@ let package = Package(
     .library(name: "TabKit", targets: ["TabKit"]),
     .executable(name: "TabKitDemo", targets: ["TabKitDemo"])
   ],
+  dependencies: [
+    .package(url: "https://github.com/swiftlang/swift-docc-plugin.git", from: "1.5.0")
+  ],
   targets: [
     .target(name: "TabKit", resources: [.process("Resources")], swiftSettings: [.defaultIsolation(MainActor.self)]),
     .executableTarget(name: "TabKitDemo", dependencies: ["TabKit"], resources: [.process("Resources")], swiftSettings: [.defaultIsolation(MainActor.self)]),
