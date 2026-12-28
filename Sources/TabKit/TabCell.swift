@@ -129,8 +129,18 @@ final class TabCell: StripButton {
 
   static func glassFrame(in frame: NSRect) -> NSRect { frame.insetBy(dx: 2, dy: TabStrip.trackVerticalInset + 2) }
 
-  override func accessibilityChildren() -> [Any]? {
-    (super.accessibilityChildren() ?? []) + ([closeButton, pinButton] + buttons.reversed()).filter { !$0.isHidden }
+  override class var cellClass: AnyClass? {
+    get { ButtonCell.self }
+    set {}
+  }
+
+  /// A button's accessibility element is its cell, so the tab's visible controls are the cell's children. As the button's own children they would sit beside the cell, which made each tab its own child without end.
+  private final class ButtonCell: NSButtonCell {
+    override func accessibilityChildren() -> [Any]? {
+      guard let tab = controlView as? TabCell else { return nil }
+
+      return ([tab.closeButton, tab.pinButton] + tab.buttons.reversed()).filter { !$0.isHidden }.compactMap(\.cell)
+    }
   }
 
   func apply(_ item: TabItem, selected: Bool, active: Bool) {

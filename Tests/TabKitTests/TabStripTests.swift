@@ -347,12 +347,14 @@ import Testing
     #expect(strip.accessibilityTabs()?.count == 2)
     #expect(strip.accessibilitySelectedChildren()?.first as? TabCell === cell)
     #expect(cell.accessibilityLabel() == "second")
-    #expect(cell.accessibilityChildren()?.contains { $0 as? NSView === cell.closeButton } == false)
+    #expect(cell.accessibilityChildren()?.first as? NSCell === cell.cell)
+    #expect(cell.cell?.accessibilityChildren()?.isEmpty == true)
 
     cell.isWindowActive = true
     cell.isHovered = true
-    #expect(cell.accessibilityChildren()?.contains { $0 as? NSView === cell.closeButton } == true)
-    #expect(cell.accessibilityChildren()?.contains { $0 as? NSView === cell.pinButton } == false)
+    #expect(cell.accessibilityChildren()?.count == 1)
+    #expect(cell.cell?.accessibilityChildren()?.count == 1)
+    #expect(cell.cell?.accessibilityChildren()?.first as? NSCell === cell.closeButton.cell)
   }
 
   @Test func aSlidingTabFollowsThePointerWhileItsSlotStaysOpen() throws {
