@@ -18,7 +18,7 @@ final class TabCell: StripButton {
   /// Shows left of the tab buttons on a hovered pinned tab.
   let pinButton = StripButton(symbol: "pin.fill", label: String(localized: .tabUnpin), pointSize: 9)
   private(set) var buttons: [StripButton] = []
-  /// Marks activity or unsaved changes in the accent color.
+  /// Marks activity in the accent color, or unsaved changes in gray, which win when a tab has both.
   let dot = NSImageView()
 
   private weak var strip: TabStrip?
@@ -397,7 +397,7 @@ final class TabCell: StripButton {
     let showsControls = isWindowActive && (isHovered || hasFocus)
     closeButton.isHidden = !showsControls
     dot.isHidden = showsControls || !(item.hasActivity || item.isEdited)
-    dot.contentTintColor = .controlAccentColor
+    dot.contentTintColor = item.isEdited ? .secondaryLabelColor : .controlAccentColor
     // An icon-only tab keeps room for its icon and close button only.
     titleLabel.isHidden = isCompact
     titleIcon.isHidden = titleIcon.image == nil || (isCompact && showsControls)

@@ -450,7 +450,7 @@ import Testing
     strip.group.setEdited(true, for: "first")
     cell.isWindowActive = true
     #expect(!cell.dot.isHidden)
-    #expect(cell.dot.contentTintColor == .controlAccentColor)
+    #expect(cell.dot.contentTintColor == .secondaryLabelColor)
     #expect(cell.accessibilityHelp() == "Edited")
 
     cell.isHovered = true
@@ -471,11 +471,15 @@ import Testing
   @Test func aBackgroundTabShowsAnActivityDotUntilSelected() throws {
     let strip = makeStrip(width: 600, tabs: ["first", "second"])
     let cell = try #require(strip.cells["first"])
-    strip.group.setEdited(true, for: "first")
     strip.group.setActivity(true, for: "first")
     cell.isWindowActive = true
     #expect(!cell.dot.isHidden)
     #expect(cell.dot.contentTintColor == .controlAccentColor)
+
+    strip.group.setEdited(true, for: "first")
+    cell.isWindowActive = true
+    #expect(!cell.dot.isHidden)
+    #expect(cell.dot.contentTintColor == .secondaryLabelColor)
     #expect(cell.accessibilityHelp() == "New activity and Edited")
 
     cell.isHovered = true
@@ -486,7 +490,7 @@ import Testing
     cell.isWindowActive = true
     cell.isHovered = false
     #expect(!cell.dot.isHidden)
-    #expect(cell.dot.contentTintColor == .controlAccentColor)
+    #expect(cell.dot.contentTintColor == .secondaryLabelColor)
   }
 
   @Test func theOverflowMenuMarksTabsWithActivity() throws {
