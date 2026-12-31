@@ -7,6 +7,8 @@ final class TabCell: StripButton {
   private static let edgePadding: CGFloat = 8
   /// Safari drops an unselected tab's title below about this width and shows only its icon.
   private static let titledMinimumWidth: CGFloat = 95
+  /// The close button's hover circle, as wide as Safari's, which is all of the tab that closes it. The rest of an icon-only tab selects it.
+  private static let closeSize: CGFloat = 20
   static let minimumWidth = 2 * controlSpace
   static let dotSize = NSImage.SymbolConfiguration(pointSize: 7, weight: .regular)
   static let dotImage = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(dotSize)
@@ -100,6 +102,10 @@ final class TabCell: StripButton {
 
     closeButton.target = self
     closeButton.action = #selector(closePressed)
+    closeButton.isBordered = true
+    closeButton.bezelStyle = .accessoryBarAction
+    closeButton.borderShape = .circle
+    closeButton.showsBorderOnlyWhileMouseInside = true
     closeButton.toolTip = strip?.closeToolTip ?? closeButton.toolTip
     pinButton.target = self
     pinButton.action = #selector(pinPressed)
@@ -187,18 +193,17 @@ final class TabCell: StripButton {
     // Safari centers its controls a point inside its capsule's end caps and spaces them 20pt apart.
     let inset = safariSymbolSize == nil ? 11 : selectionGlass.frame.height / 2 + 1
     let spacing = safariSymbolSize == nil ? Self.controlSpace : 20
-    closeButton.frame = NSRect(x: selectionGlass.frame.minX + inset - 11, y: 0, width: 22, height: bounds.height)
+    let leadingSlot = NSRect(x: selectionGlass.frame.minX + inset - 11, y: 0, width: 22, height: bounds.height)
+    // A hovered icon-only tab shows its close button in place of the icon, like Safari's.
+    let closeCenter = isCompact ? bounds.midX : leadingSlot.midX
+    closeButton.frame = NSRect(x: closeCenter - Self.closeSize / 2, y: (bounds.height - Self.closeSize) / 2, width: Self.closeSize, height: Self.closeSize)
     let trailingSlot = NSRect(x: selectionGlass.frame.maxX - inset - 11, y: 0, width: 22, height: bounds.height)
     // The icon sits in the close button's slot and gives way to it on hover, like Safari's.
-    var leadingInset = closeButton.frame.maxX + Self.titleGap
+    var leadingInset = leadingSlot.maxX + Self.titleGap
 
-    if let icon = titleIcon.image { leadingInset = closeButton.frame.midX - icon.size.width / 2 }
+    if let icon = titleIcon.image { leadingInset = leadingSlot.midX - icon.size.width / 2 }
 
     dot.frame = trailingSlot
-
-    // A hovered icon-only tab shows its close button in place of the icon, like Safari's.
-    if isCompact { closeButton.frame.origin.x = bounds.midX - 11 }
-
     pinButton.frame = trailingSlot.offsetBy(dx: -spacing * CGFloat(buttons.count), dy: 0)
 
     for (index, button) in buttons.enumerated() {

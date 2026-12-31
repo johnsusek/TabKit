@@ -84,6 +84,12 @@ import Testing
     #expect(hovered.titleIcon.isHidden)
     #expect(!hovered.closeButton.isHidden)
     #expect(hovered.closeButton.frame.midX == hovered.bounds.midX)
+
+    let close = hovered.closeButton.frame
+    let origin = hovered.frame.origin
+    #expect(hovered.hitTest(NSPoint(x: origin.x + close.midX, y: origin.y + close.midY)) === hovered.closeButton)
+    #expect(hovered.hitTest(NSPoint(x: origin.x + close.minX - 2, y: origin.y + close.midY)) === hovered)
+    #expect(hovered.hitTest(NSPoint(x: origin.x + close.maxX + 2, y: origin.y + close.midY)) === hovered)
   }
 
   @Test func onlyAMiddleClickThatEndsOnTheTabClosesIt() throws {
@@ -195,7 +201,7 @@ import Testing
 
     strip.editsSelectedTab = false
     cell.layoutSubtreeIfNeeded()
-    #expect(cell.closeButton.frame.minX == 2)
+    #expect(cell.closeButton.frame.midX == 13)
   }
 
   @Test func aLongTitleRunsUnderHiddenButtonsAndKeepsClearOfShownOnes() throws {
