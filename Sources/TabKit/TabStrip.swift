@@ -28,8 +28,8 @@ public final class TabStrip: NSView {
   /// Whether a tab dragged off the strip floats free, to drop on another strip or outside the app's windows. When false, a dragged
   /// tab only slides along its own row.
   public var allowsTearOff = true
-  /// Clicking the selected tab covers the strip with a field holding its `fieldText`, like a browser's address field. Return
-  /// reports `.submit`.
+  /// Draws the tabs like Safari's, and clicking a selected tab that has a `fieldText` covers the strip with a field holding it,
+  /// like a browser's address field. Return reports `.submit`.
   public var editsSelectedTab = false {
     didSet {
       if !editsSelectedTab { endEditing() }

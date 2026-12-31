@@ -29,7 +29,7 @@ public struct TabItem: Equatable, Identifiable {
   public var toolTip: String?
   /// Unsaved changes, shown as a dot where the close button appears on hover.
   public var isEdited: Bool
-  /// The text a strip with `editsSelectedTab` shows in its field, such as the address of a web page.
+  /// The text a strip with `editsSelectedTab` shows in its field, such as the address of a web page. A tab without one has no field.
   public var fieldText: String?
   /// Buttons shown on hover, right to left from the tab's trailing end.
   public var buttons: [TabButton]

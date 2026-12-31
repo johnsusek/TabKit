@@ -197,7 +197,7 @@ import Testing
     let reload = try #require(cell.buttons.first)
     #expect(cell.closeButton.frame.midX == glass.minX + glass.height / 2 + 1)
     #expect(reload.frame.midX == glass.maxX - glass.height / 2 - 1)
-    #expect(cell.closeButton.image?.size == NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 12, weight: .medium))?.size)
+    #expect(cell.closeButton.image?.size == NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 10, weight: .medium))?.size)
 
     strip.editsSelectedTab = false
     cell.layoutSubtreeIfNeeded()
@@ -664,15 +664,29 @@ import Testing
 
   @Test func changingTheSelectionOrClosingTheTabEndsEditing() {
     let (strip, _) = makeEditingStrip()
+    strip.group.select("first")
     strip.beginEditing()
     #expect(strip.isEditing)
 
-    strip.group.select("first")
+    strip.group.select("second")
     #expect(!strip.isEditing)
 
+    strip.group.select("first")
     strip.beginEditing()
+    #expect(strip.isEditing)
     strip.group.close("first")
     #expect(!strip.isEditing)
+  }
+
+  @Test func aTabWithoutFieldTextHasNoField() throws {
+    let (strip, _) = makeEditingStrip()
+    let second = try #require(strip.cells["second"])
+    strip.group.select("second")
+
+    second.performClick(nil)
+    strip.beginEditing()
+    #expect(!strip.isEditing)
+    #expect(strip.group.selection == "second")
   }
 
   @Test func withoutEditingAClickOnTheSelectedTabKeepsTheTabs() throws {

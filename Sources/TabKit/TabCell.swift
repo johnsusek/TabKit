@@ -305,7 +305,7 @@ final class TabCell: StripButton {
 
   @objc private func pressed() {
     guard let strip else { return }
-    guard strip.editsSelectedTab, strip.group.selection == id else { return strip.onAction(.select(id)) }
+    guard strip.editsSelectedTab, strip.group.selection == id, item?.fieldText != nil else { return strip.onAction(.select(id)) }
 
     strip.beginEditing()
   }
@@ -386,8 +386,6 @@ final class TabCell: StripButton {
 
     if safariSize != safariSymbolSize {
       safariSymbolSize = safariSize
-      closeButton.setSymbol(safariSize == nil ? "xmark" : "xmark.circle.fill", label: String(localized: .tabClose), pointSize: safariSize.map { $0 - 1 } ?? 10)
-
       for (button, tab) in zip(buttons, item.buttons) { button.setSymbol(tab.symbol, label: tab.label, pointSize: safariSize ?? 10) }
 
       needsLayout = true

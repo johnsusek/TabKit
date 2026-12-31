@@ -3,12 +3,13 @@ import AppKit
 extension TabStrip {
   public var isEditing: Bool { editingID != nil }
 
-  /// Turns the selected tab into a field holding its `fieldText`, all of it selected. Does nothing unless `editsSelectedTab` is on.
+  /// Turns the selected tab into a field holding its `fieldText`, all of it selected. Does nothing unless `editsSelectedTab` is on
+  /// and the tab has a `fieldText`.
   public func beginEditing() {
-    guard editsSelectedTab, let item = group.selected, let cell = cells[item.id] else { return }
+    guard editsSelectedTab, let item = group.selected, let text = item.fieldText, let cell = cells[item.id] else { return }
 
     editingID = item.id
-    field.stringValue = item.fieldText ?? ""
+    field.stringValue = text
     // Cells added since the field joined the row would sit above it.
     row.addSubview(field, positioned: .above, relativeTo: nil)
     needsLayout = true
