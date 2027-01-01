@@ -3,6 +3,7 @@ import TabKit
 
 final class Demo: NSObject, NSApplicationDelegate {
   private var windows: [DemoWindow] = []
+  private let playground = Playground()
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     // System window tabs would add Show Tab Bar to the View menu, beside the demo's own tabs.
@@ -30,7 +31,10 @@ final class Demo: NSObject, NSApplicationDelegate {
     }
 
     installMenu()
-    first.window.center()
+
+    if !first.window.setFrameUsingName("Demo") { first.window.center() }
+
+    first.window.setFrameAutosaveName("Demo")
     first.window.makeKeyAndOrderFront(nil)
     NSApp.activate()
   }
@@ -38,7 +42,7 @@ final class Demo: NSObject, NSApplicationDelegate {
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
   private func makeWindow() -> DemoWindow {
-    let window = DemoWindow(onDetach: { [weak self] item, point in self?.detach(item, at: point) }, onClose: { [weak self] closed in self?.windows.removeAll { $0 === closed } })
+    let window = DemoWindow(playground: playground, onDetach: { [weak self] item, point in self?.detach(item, at: point) }, onClose: { [weak self] closed in self?.windows.removeAll { $0 === closed } })
     windows.append(window)
     return window
   }
@@ -66,9 +70,17 @@ final class Demo: NSObject, NSApplicationDelegate {
     file.submenu?.addItem(withTitle: String(localized: .menuFileNewTab), action: #selector(DemoWindow.newTab), keyEquivalent: "t")
     file.submenu?.addItem(withTitle: String(localized: .menuFileOpenLocation), action: #selector(DemoWindow.openLocation), keyEquivalent: "l")
     file.submenu?.addItem(withTitle: String(localized: .menuFileCloseTab), action: #selector(DemoWindow.closeTab), keyEquivalent: "w")
-    view.submenu?.addItem(withTitle: String(localized: .menuViewSafariStyleTabs), action: #selector(DemoWindow.toggleSafariStyleTabs), keyEquivalent: "")
+    view.submenu?.addItem(withTitle: String(localized: .menuViewAddressField), action: #selector(DemoWindow.toggleAddressField), keyEquivalent: "")
     view.submenu?.addItem(withTitle: String(localized: .menuViewTabsInToolbar), action: #selector(DemoWindow.toggleTabsInToolbar), keyEquivalent: "")
     view.submenu?.addItem(withTitle: String(localized: .menuViewContentBehindToolbar), action: #selector(DemoWindow.toggleContentBehindToolbar), keyEquivalent: "")
+    view.submenu?.addItem(.separator())
+    let inspector = NSMenuItem(title: String(localized: .menuViewShowInspector), action: #selector(DemoWindow.toggleTabInspector), keyEquivalent: "i")
+    inspector.keyEquivalentModifierMask = [.control, .command]
+    view.submenu?.addItem(inspector)
+    let copy = NSMenuItem(title: String(localized: .menuViewCopyTabSettings), action: #selector(DemoWindow.copyTabSettings), keyEquivalent: "c")
+    copy.keyEquivalentModifierMask = [.option, .command]
+    view.submenu?.addItem(copy)
+    view.submenu?.addItem(withTitle: String(localized: .menuViewResetTabSettings), action: #selector(DemoWindow.resetTabSettings), keyEquivalent: "")
     view.submenu?.addItem(.separator())
     let styles = NSMenuItem(title: String(localized: .menuViewToolbarStyle), action: nil, keyEquivalent: "")
     styles.submenu = NSMenu(title: styles.title)

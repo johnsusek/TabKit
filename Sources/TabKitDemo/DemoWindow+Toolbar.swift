@@ -12,10 +12,10 @@ extension NSToolbarItem.Identifier {
 extension DemoWindow: NSToolbarDelegate, NSToolbarItemValidation {
   var showsTabsInToolbar: Bool { window.toolbar?.items.contains { $0.itemIdentifier == .tabs } == true }
 
-  func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [.toggleSidebar, .sidebarTrackingSeparator, .pinTab, .markEdited] }
+  func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [.toggleSidebar, .sidebarTrackingSeparator, .pinTab, .markEdited, .flexibleSpace, .inspectorTrackingSeparator, .toggleInspector] }
 
   func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    [.toggleSidebar, .sidebarTrackingSeparator, .tabs, .newTab, .pinTab, .markEdited, .space, .flexibleSpace]
+    [.toggleSidebar, .sidebarTrackingSeparator, .tabs, .newTab, .pinTab, .markEdited, .space, .flexibleSpace, .inspectorTrackingSeparator, .toggleInspector]
   }
 
   func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
@@ -56,6 +56,7 @@ extension DemoWindow: NSToolbarDelegate, NSToolbarItemValidation {
     strip.blursBehindTrack = true
     strip.titleFont = .systemFont(ofSize: NSFont.systemFontSize)
     strip.centersTabs = true
+    playground.revision += 1
     item.view = strip
     updatePageTop()
     // A visible title holds its space and pushes the whole strip into the toolbar's overflow menu.

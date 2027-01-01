@@ -67,6 +67,9 @@ import Testing
     let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 700, height: TabStrip.height), styleMask: [.borderless], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     let strip = makeStrip(width: 400, tabs: ["first", "second", "third", "fourth"])
+    var style = TabStyle()
+    style.centeredMinimumWidth = 48
+    strip.style = style
     strip.centersTabs = true
     window.contentView = NSView()
     window.contentView?.addSubview(strip)
@@ -186,22 +189,22 @@ import Testing
     #expect(pressed == [.button("first", id: "reload")])
   }
 
-  @Test func safariStyleControlsFollowTheTitleSizeAndTheCapsuleEnds() throws {
+  @Test func anAddressFieldStripKeepsTheControlsAtTheirSizesAndPlaces() throws {
     let strip = makeStrip(width: 600, tabs: ["first", "second"])
     strip.titleFont = .systemFont(ofSize: 13)
     strip.group.setButtons([.init(id: "reload", symbol: "arrow.clockwise", label: "Reload")], for: "first")
     let cell = try #require(strip.cells["first"])
-    strip.editsSelectedTab = true
-    cell.layoutSubtreeIfNeeded()
-    let glass = TabCell.glassFrame(in: cell.bounds)
     let reload = try #require(cell.buttons.first)
-    #expect(cell.closeButton.frame.midX == glass.minX + glass.height / 2 + 1)
-    #expect(reload.frame.midX == glass.maxX - glass.height / 2 - 1)
-    #expect(cell.closeButton.image?.size == NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 10, weight: .medium))?.size)
 
-    strip.editsSelectedTab = false
-    cell.layoutSubtreeIfNeeded()
-    #expect(cell.closeButton.frame.midX == 13)
+    for editsSelectedTab in [true, false] {
+      strip.editsSelectedTab = editsSelectedTab
+      cell.layoutSubtreeIfNeeded()
+      let glass = strip.resolvedStyle.selectionFrame(in: cell.bounds)
+      #expect(cell.closeButton.frame.midX == glass.minX + 14)
+      #expect(reload.frame.midX == glass.maxX - 14)
+      #expect(cell.pinButton.frame.midX == glass.maxX - 32)
+      #expect(reload.image?.size == NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 10, weight: .regular))?.size)
+    }
   }
 
   @Test func aLongTitleRunsUnderHiddenButtonsAndKeepsClearOfShownOnes() throws {
@@ -222,7 +225,7 @@ import Testing
     #expect(stack.frame.maxX <= reload.frame.minX - 2)
   }
 
-  @Test func aPinnedTabShowsItsPinAtTheTrailingEndBesideTheCloseButton() throws {
+  @Test func aPinnedTabShowsItsPinInPlaceOfTheCloseButton() throws {
     let strip = makeStrip(width: 600, tabs: ["first", "second"])
     strip.group.setPinned(true, for: "first")
     let cell = try #require(strip.cells["first"])
@@ -230,12 +233,23 @@ import Testing
     cell.isHovered = true
     cell.layoutSubtreeIfNeeded()
     #expect(!cell.pinButton.isHidden)
+    #expect(cell.closeButton.isHidden)
+    #expect(cell.pinButton.frame.midX == strip.resolvedStyle.selectionFrame(in: cell.bounds).minX + 14)
+
+    let unpinLabel = cell.pinButton.accessibilityLabel()
+    cell.pinButton.performClick(nil)
+    // A strip outside a window applies its tabs as inactive.
+    cell.isWindowActive = true
+    cell.layoutSubtreeIfNeeded()
+    #expect(strip.group.items.first?.isPinned == false)
+    #expect(!cell.pinButton.isHidden)
     #expect(!cell.closeButton.isHidden)
     #expect(cell.pinButton.frame.midX > cell.bounds.midX)
+    #expect(cell.pinButton.accessibilityLabel() != unpinLabel)
 
     cell.pinButton.performClick(nil)
-    #expect(cell.pinButton.isHidden)
-    #expect(strip.group.items.first?.isPinned == false)
+    #expect(strip.group.items.first?.isPinned == true)
+    #expect(cell.pinButton.accessibilityLabel() == unpinLabel)
   }
 
   @Test func unpinningMovesKeyboardFocusFromThePinToTheCloseButton() throws {
@@ -243,6 +257,9 @@ import Testing
     let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 600, height: TabStrip.height), styleMask: [.borderless], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     let strip = makeStrip(width: 600, tabs: ["first", "second"])
+    var style = TabStyle()
+    style.pinsFromTab = false
+    strip.style = style
     window.contentView = strip
     let cell = try #require(strip.cells["first"])
     let item = try #require(strip.group.items.first)
@@ -260,13 +277,22 @@ import Testing
     #expect(cell.pinButton.isHidden)
   }
 
-  @Test func aPinnedTabHidesItsPinWithoutHover() throws {
+  @Test func aPinnedTabKeepsItsPinWithoutHoverAndAnyTabOffersOneUnderThePointer() throws {
     let strip = makeStrip(width: 600, tabs: ["first", "second"])
     strip.group.setPinned(true, for: "first")
     let cell = try #require(strip.cells["first"])
+    let other = try #require(strip.cells["second"])
     cell.isWindowActive = true
-    #expect(cell.pinButton.isHidden)
+    other.isWindowActive = true
+    #expect(!cell.pinButton.isHidden)
     #expect(cell.closeButton.isHidden)
+    #expect(other.pinButton.isHidden)
+
+    other.isHovered = true
+    other.layoutSubtreeIfNeeded()
+    #expect(!other.pinButton.isHidden)
+    #expect(other.pinButton.frame.size == NSSize(width: 18, height: 18))
+    #expect(other.pinButton.frame.midX == other.bounds.maxX - 16)
   }
 
   @Test func keyboardFocusRevealsTheControls() throws {
@@ -359,8 +385,9 @@ import Testing
     cell.isWindowActive = true
     cell.isHovered = true
     #expect(cell.accessibilityChildren()?.count == 1)
-    #expect(cell.cell?.accessibilityChildren()?.count == 1)
+    #expect(cell.cell?.accessibilityChildren()?.count == 2)
     #expect(cell.cell?.accessibilityChildren()?.first as? NSCell === cell.closeButton.cell)
+    #expect(cell.cell?.accessibilityChildren()?.last as? NSCell === cell.pinButton.cell)
   }
 
   @Test func aSlidingTabFollowsThePointerWhileItsSlotStaysOpen() throws {
@@ -419,7 +446,7 @@ import Testing
     source.reorder = Reorder(id: "first", grab: NSPoint(x: 100, y: 15))
     #expect(target.draggingEntered(FakeDrag(source: source, location: NSPoint(x: 320, y: 15))) == .move)
     target.layoutSubtreeIfNeeded()
-    #expect(target.cells["third"]?.frame == NSRect(x: 0, y: 0, width: 200, height: TabStrip.height))
+    #expect(target.cells["third"]?.frame == NSRect(x: 200, y: 0, width: 200, height: TabStrip.height))
     #expect(target.cells["fourth"]?.frame.minX == 400)
 
     target.draggingExited(nil)
@@ -431,7 +458,7 @@ import Testing
     #expect(target.draggingEntered(drop) == .move)
     #expect(target.performDragOperation(drop))
     source.draggingSession(spareSession, endedAt: .zero, operation: .move)
-    #expect(target.group.items.map(\.id) == ["third", "first", "fourth"])
+    #expect(target.group.items.map(\.id) == ["first", "third", "fourth"])
     #expect(target.group.selected?.isPinned == true)
     #expect(frames(target) == [0, 200, 400])
     #expect(source.group.items.map(\.id) == ["second"])
@@ -537,6 +564,12 @@ import Testing
     cell.frame.size.width = strip.minimumTabWidth
     cell.layoutSubtreeIfNeeded()
     #expect(cell.closeButton.frame.maxX <= cell.bounds.maxX)
+
+    strip.group.setButtons([.init(id: "reload", symbol: "arrow.clockwise", label: "Reload")], for: "second")
+    cell.layoutSubtreeIfNeeded()
+    let reload = try #require(cell.buttons.first)
+    #expect(cell.closeButton.frame.maxX <= cell.pinButton.frame.minX)
+    #expect(cell.pinButton.frame.maxX <= reload.frame.minX)
   }
 
   @Test func reassigningTheSameMinimumWidthKeepsHeldWidths() {
@@ -727,4 +760,354 @@ private final class FakeDrag: NSObject, NSDraggingInfo {
   func slideDraggedImage(to screenPoint: NSPoint) {}
   func enumerateDraggingItems(options enumOpts: NSDraggingItemEnumerationOptions = [], for view: NSView?, classes classArray: [AnyClass], searchOptions: [NSPasteboard.ReadingOptionKey: Any] = [:], using block: @escaping (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
   func resetSpringLoading() {}
+}
+
+@Suite struct TabStyleTests {
+  private func makeStrip(_ style: TabStyle, tabs ids: [String] = ["first", "second", "third"]) -> TabStrip {
+    let strip = TabStrip()
+    strip.showsNewTab = false
+    strip.frame = NSRect(x: 0, y: 0, width: 600, height: TabStrip.height)
+    strip.onAction = { [weak strip] in strip?.group.apply($0) }
+    strip.style = style
+
+    for id in ids { strip.group.open(.init(id: id, title: id, icon: .symbol("doc"), buttons: [.init(id: "reload", symbol: "arrow.clockwise", label: "Reload")])) }
+
+    strip.layoutSubtreeIfNeeded()
+    return strip
+  }
+
+  @Test func pinnedIconTabsLeadTheRowAtTheirOwnWidth() throws {
+    var style = TabStyle()
+    style.pinLayout = .leadingCompact
+    let strip = makeStrip(style)
+    strip.group.setPinned(true, for: "third")
+    strip.layoutSubtreeIfNeeded()
+    #expect(strip.group.items.map(\.id) == ["third", "first", "second"])
+    #expect(strip.cells["third"]?.frame == NSRect(x: 0, y: 0, width: 40, height: 30))
+    #expect(strip.cells["first"]?.frame == NSRect(x: 40, y: 0, width: 280, height: 30))
+    #expect(strip.cells["third"]?.titleLabel.isHidden == true)
+    #expect(strip.rowLayout?.index(at: 20, count: 3) == 0)
+    #expect(strip.rowLayout?.index(at: 330, count: 3) == 2)
+    #expect(strip.slot(0, forTab: "first", count: 3) == 1)
+    #expect(strip.slot(2, forTab: "third", count: 3) == 0)
+  }
+
+  @Test func controlsTakeSlotsFromTheirSideInOrder() throws {
+    var style = TabStyle()
+    style.close.side = .trailing
+    style.pin.side = .leading
+    style.order = [.buttons, .close, .pin]
+    style.closesPinnedTabs = true
+    let strip = makeStrip(style)
+    strip.group.setPinned(true, for: "first")
+    let cell = try #require(strip.cells["first"])
+    cell.isWindowActive = true
+    cell.isHovered = true
+    cell.layoutSubtreeIfNeeded()
+    let glass = strip.resolvedStyle.selectionFrame(in: cell.bounds)
+    let reload = try #require(cell.buttons.first)
+    #expect(reload.frame.midX == glass.maxX - 14)
+    #expect(cell.closeButton.frame.midX == glass.maxX - 32)
+    #expect(cell.pinButton.frame.midX == glass.minX + 14)
+    #expect(![reload, cell.closeButton, cell.pinButton].contains { $0.isHidden })
+  }
+
+  @Test func visibilityDecidesWhichControlsShowAtRest() throws {
+    var style = TabStyle()
+    style.close.visibility = .always
+    style.buttons.visibility = .selected
+    style.pin.visibility = .never
+    style.pinnedVisibility = .never
+    style.closesPinnedTabs = true
+    let strip = makeStrip(style)
+    strip.group.setPinned(true, for: "first")
+    strip.layoutSubtreeIfNeeded()
+    let resting = try #require(strip.cells["first"])
+    let selected = try #require(strip.cells["third"])
+    #expect(!resting.closeButton.isHidden)
+    #expect(resting.buttons.first?.isHidden == true)
+    #expect(resting.pinButton.isHidden)
+    #expect(selected.buttons.first?.isHidden == false)
+
+    resting.isWindowActive = true
+    resting.isHovered = true
+    #expect(resting.buttons.first?.isHidden == true)
+    #expect(resting.pinButton.isHidden)
+  }
+
+  @Test func aPinnedTabThatCannotCloseHasNoCloseButton() throws {
+    var style = TabStyle()
+    style.closesPinnedTabs = false
+    let strip = makeStrip(style)
+    strip.group.setPinned(true, for: "first")
+    let pinned = try #require(strip.cells["first"])
+    let other = try #require(strip.cells["second"])
+
+    for cell in [pinned, other] {
+      cell.isWindowActive = true
+      cell.isHovered = true
+    }
+
+    #expect(pinned.closeButton.isHidden)
+    #expect(!pinned.pinButton.isHidden)
+    #expect(!other.closeButton.isHidden)
+  }
+
+  @Test func aPinnedTabTooNarrowForItsTitleShowsItsPinInPlaceOfItsIconUnderThePointer() throws {
+    let strip = makeStrip(TabStyle())
+    strip.group.setPinned(true, for: "first")
+    strip.group.setEdited(true, for: "first")
+    let cell = try #require(strip.cells["first"])
+    cell.frame.size.width = 80
+    cell.layoutSubtreeIfNeeded()
+    let icon = cell.convert(cell.titleIcon.frame, from: cell.titleIcon.superview)
+    #expect(cell.titleLabel.isHidden)
+    #expect(cell.pinButton.isHidden)
+    #expect(!cell.dot.isHidden)
+    // The dot is a badge on the icon's trailing corner.
+    #expect(cell.dot.frame.minX > icon.midX)
+
+    cell.isWindowActive = true
+    cell.isHovered = true
+    cell.layoutSubtreeIfNeeded()
+    #expect(!cell.pinButton.isHidden)
+    #expect(cell.closeButton.isHidden)
+    #expect(cell.titleIcon.isHidden)
+    #expect(cell.pinButton.frame.midX == cell.bounds.midX)
+  }
+
+  @Test func anIconTabsDotIgnoresThePinItHides() throws {
+    var style = TabStyle()
+    style.pin.visibility = .always
+    style.order = [.pin, .close, .buttons]
+    let strip = makeStrip(style)
+    strip.group.setEdited(true, for: "first")
+    let cell = try #require(strip.cells["first"])
+    cell.frame.size.width = 80
+    cell.layoutSubtreeIfNeeded()
+    #expect(cell.pinButton.isHidden)
+    #expect(!cell.dot.isHidden)
+    #expect(cell.dot.frame.midX == style.selectionFrame(in: cell.bounds).maxX - 14)
+  }
+
+  @Test(arguments: [false, true]) func keyboardFocusLeavesAPinThatThePressHides(pinned: Bool) throws {
+    _ = NSApplication.shared
+    let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 600, height: TabStrip.height), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    var style = TabStyle()
+
+    // Pinning turns the tab into an icon with a close button; unpinning leaves it without a pin.
+    if pinned {
+      style.pin.visibility = .never
+    } else {
+      style.pinLayout = .leadingCompact
+      style.closesPinnedTabs = true
+    }
+
+    let strip = makeStrip(style)
+    window.contentView = strip
+    let cell = try #require(strip.cells["first"])
+    var group = strip.group
+    group.setPinned(pinned, for: "first")
+    cell.apply(try #require(group.items.first), selected: false, active: true)
+    #expect(window.makeFirstResponder(cell))
+    #expect(window.makeFirstResponder(cell.pinButton))
+
+    group.setPinned(!pinned, for: "first")
+    cell.apply(try #require(group.items.first), selected: false, active: true)
+    #expect(cell.pinButton.isHidden)
+    #expect(window.firstResponder === cell.closeButton)
+    #expect(!cell.closeButton.isHidden)
+  }
+
+  @Test(arguments: [CGFloat(480), 330]) func centeredTabsKeepTheirMinimumWidthInANarrowWindow(width: CGFloat) throws {
+    _ = NSApplication.shared
+    let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: width, height: TabStrip.height), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let strip = makeStrip(TabStyle())
+    strip.centersTabs = true
+    strip.selectedTabMinimumWidth = 128
+    window.contentView = strip
+    strip.layoutSubtreeIfNeeded()
+    #expect(strip.overflow.isHidden == (width == 480))
+    #expect(strip.cells.values.allSatisfy { $0.frame.width >= 150 })
+  }
+
+  @Test func aTallerStyleRaisesTheStrip() {
+    var style = TabStyle()
+    style.height = 40
+    let strip = makeStrip(style)
+    #expect(strip.intrinsicContentSize.height == 40)
+
+    strip.style = nil
+    #expect(strip.intrinsicContentSize.height == TabStrip.height)
+  }
+
+  @Test func theStyleSizesTheCapsuleAndTheHoverShape() throws {
+    var style = TabStyle()
+    #expect(style.selectionFrame(in: NSRect(x: 0, y: 0, width: 100, height: 30)) == NSRect(x: 2, y: 3, width: 96, height: 24))
+
+    style.trackInset = 3
+    style.selectionInset = 1
+    style.hoverSize = 22
+    #expect(style.selectionFrame(in: NSRect(x: 0, y: 0, width: 100, height: 30)) == NSRect(x: 1, y: 4, width: 98, height: 22))
+
+    let strip = makeStrip(style)
+    let cell = try #require(strip.cells["first"])
+    cell.isWindowActive = true
+    cell.isHovered = true
+    cell.layoutSubtreeIfNeeded()
+    #expect(cell.closeButton.frame.size == NSSize(width: 22, height: 22))
+  }
+
+  @Test func unpinnedTabsStayBehindPinnedOnesWhenMoved() {
+    var group = TabGroup()
+    group.pinnedTabsLead = true
+
+    for id in ["first", "second", "third"] { group.open(.init(id: id, title: id)) }
+
+    group.setPinned(true, for: "second")
+    group.move("third", to: 0)
+    #expect(group.items.map(\.id) == ["second", "third", "first"])
+
+    group.move("second", to: 2)
+    #expect(group.items.map(\.id) == ["second", "third", "first"])
+  }
+
+  @Test func aPinnedIconTabDropsAtItsOwnCenterOnAnotherStrip() {
+    var style = TabStyle()
+    style.pinLayout = .leadingCompact
+    let source = makeStrip(style)
+    let target = makeStrip(style, tabs: ["fourth", "fifth", "sixth"])
+    source.group.setPinned(true, for: "first")
+    source.layoutSubtreeIfNeeded()
+
+    for id in ["fourth", "fifth"] { target.group.setPinned(true, for: id) }
+
+    target.layoutSubtreeIfNeeded()
+    source.reorder = Reorder(id: "first", grab: NSPoint(x: 20, y: 15))
+    let drop = FakeDrag(source: source, location: NSPoint(x: 10, y: 15))
+    #expect(target.draggingEntered(drop) == .move)
+    #expect(target.performDragOperation(drop))
+    #expect(target.group.items.map(\.id) == ["first", "fourth", "fifth", "sixth"])
+  }
+
+  @Test func renamingAPinnedTabLeavesTheScrollPositionAlone() {
+    var style = TabStyle()
+    style.pinLayout = .leading
+    let strip = makeStrip(style, tabs: ["first", "second", "third", "fourth", "fifth"])
+    strip.group.setPinned(true, for: "first")
+    strip.layoutSubtreeIfNeeded()
+    strip.scroll.contentView.scroll(to: .zero)
+
+    strip.group.setTitle("Renamed", for: "first")
+    strip.layoutSubtreeIfNeeded()
+    #expect(strip.scroll.documentVisibleRect.minX == 0)
+  }
+
+  @Test func pinningWhileWidthsAreHeldRefitsTheRow() {
+    var style = TabStyle()
+    style.pinLayout = .leadingCompact
+    let strip = makeStrip(style)
+    strip.requestClose("second", withPointer: true)
+    strip.group.setPinned(true, for: "first")
+    strip.layoutSubtreeIfNeeded()
+    #expect(strip.cells["first"]?.frame.width == 40)
+    #expect(strip.cells["third"]?.frame.width == 560)
+  }
+
+  @Test func selectingAHoveredTabMakesRoomForTheControlItKeeps() throws {
+    var style = TabStyle()
+    style.close.visibility = .hoverOrSelected
+    style.buttons.visibility = .never
+    style.centersTitle = false
+    style.iconSharesControlSlot = true
+    let strip = makeStrip(style)
+    let cell = try #require(strip.cells["first"])
+    cell.isWindowActive = true
+    cell.isHovered = true
+    cell.layoutSubtreeIfNeeded()
+    #expect(cell.titleIcon.alphaValue == 0)
+
+    cell.selected = true
+    cell.layoutSubtreeIfNeeded()
+    cell.isHovered = false
+    cell.layoutSubtreeIfNeeded()
+    #expect(!cell.closeButton.isHidden)
+    #expect(cell.titleIcon.alphaValue == 1)
+  }
+
+  @Test func aNewTabsCloseButtonHasTheStylesWeight() throws {
+    let strip = makeStrip(TabStyle())
+    let button = try #require(strip.cells["first"]).closeButton
+    let initial = button.image?.tiffRepresentation
+    button.resizeSymbol(pointSize: strip.resolvedStyle.close.symbolSize, weight: strip.resolvedStyle.symbolWeight.fontWeight)
+    #expect(initial == button.image?.tiffRepresentation)
+
+    button.resizeSymbol(pointSize: strip.resolvedStyle.close.symbolSize, weight: .medium)
+    #expect(initial != button.image?.tiffRepresentation)
+  }
+
+  @Test func aPinThatReplacesTheCloseButtonTakesItsSlotAheadOfOtherLeadingControls() throws {
+    var style = TabStyle()
+    style.buttons.side = .leading
+    let strip = makeStrip(style)
+    strip.group.setPinned(true, for: "first")
+    strip.layoutSubtreeIfNeeded()
+    let pinned = try #require(strip.cells["first"])
+    let other = try #require(strip.cells["second"])
+    #expect(pinned.pinButton.frame.midX == other.closeButton.frame.midX)
+    #expect(pinned.buttons.first?.frame.midX == other.buttons.first?.frame.midX)
+  }
+
+  @Test func pinningMovesKeyboardFocusFromTheCloseButtonToThePin() throws {
+    _ = NSApplication.shared
+    let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 600, height: TabStrip.height), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let strip = makeStrip(TabStyle())
+    window.contentView = strip
+    let cell = try #require(strip.cells["first"])
+    cell.isWindowActive = true
+    #expect(window.makeFirstResponder(cell))
+    #expect(window.makeFirstResponder(cell.closeButton))
+
+    var group = strip.group
+    group.setPinned(true, for: "first")
+    cell.apply(try #require(group.items.first), selected: false, active: true)
+    #expect(cell.closeButton.isHidden)
+    #expect(window.firstResponder === cell.pinButton)
+  }
+
+  @Test(arguments: [false, true]) func turningTheEditedTabIntoAnIconEndsEditing(byStyle: Bool) {
+    _ = NSApplication.shared
+    let window = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 600, height: TabStrip.height), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    var compact = TabStyle()
+    compact.pinLayout = .leadingCompact
+    let strip = makeStrip(byStyle ? TabStyle() : compact)
+    window.contentView = strip
+    strip.editsSelectedTab = true
+    strip.group.setFieldText("text", for: "third")
+
+    if byStyle { strip.group.setPinned(true, for: "third") }
+
+    strip.beginEditing()
+    #expect(strip.isEditing)
+
+    if byStyle { strip.style = compact } else { strip.group.setPinned(true, for: "third") }
+
+    #expect(!strip.isEditing)
+  }
+
+  @Test func aCollapsedStripLaysOutWithoutRaising() throws {
+    let strip = makeStrip(TabStyle())
+    let cell = try #require(strip.cells["first"])
+
+    for height in [CGFloat(5), 0] {
+      strip.frame.size.height = height
+      strip.layoutSubtreeIfNeeded()
+      #expect(strip.resolvedStyle.selectionFrame(in: cell.bounds) == NSRect(x: 2, y: height / 2, width: cell.bounds.width - 4, height: 0))
+      #expect(cell.closeButton.frame.midX == 16)
+    }
+  }
 }

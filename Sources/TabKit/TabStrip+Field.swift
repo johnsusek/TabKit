@@ -7,6 +7,8 @@ extension TabStrip {
   /// and the tab has a `fieldText`.
   public func beginEditing() {
     guard editsSelectedTab, let item = group.selected, let text = item.fieldText, let cell = cells[item.id] else { return }
+    // A pinned tab drawn as an icon has no room for the field's text.
+    guard compactCount(in: [item.id]) == 0 else { return }
 
     editingID = item.id
     field.stringValue = text
@@ -66,7 +68,7 @@ final class TabField: NSTextField, NSTextFieldDelegate {
     delegate = self
 
     clearButton.refusesFirstResponder = true
-    clearButton.contentTintColor = .labelColor
+    clearButton.tint = .labelColor
     clearButton.target = self
     clearButton.action = #selector(clear)
     addSubview(clearButton)

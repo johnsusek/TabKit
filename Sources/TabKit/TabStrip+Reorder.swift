@@ -45,7 +45,7 @@ extension TabStrip {
 
       if next.type == .leftMouseUp { return endSlide() }
 
-      let reach = bounds.insetBy(dx: -Self.tearOffDistance, dy: Self.trackVerticalInset - Self.tearOffDistance)
+      let reach = bounds.insetBy(dx: -Self.tearOffDistance, dy: resolvedStyle.trackInset - Self.tearOffDistance)
 
       if next.type == .leftMouseDragged, allowsTearOff, !reach.contains(convert(pointer, from: nil)) { return tearOff(cell, with: next) }
 
@@ -59,7 +59,7 @@ extension TabStrip {
     scrollTowardEdge(near: convert(pointer, from: nil))
     let width = cells[reorder.id]?.frame.width ?? rowLayout.tabWidth
     let slideX = min(max(0, row.convert(pointer, from: nil).x - reorder.grab.x), rowLayout.documentWidth - width)
-    let index = rowLayout.slot(forTabAt: slideX, width: width, count: group.items.count)
+    let index = slot(rowLayout.slot(forTabAt: slideX, width: width, count: group.items.count), forTab: reorder.id, count: group.items.count)
 
     if index != reorder.index { animatesNextLayout = true }
 
@@ -125,8 +125,12 @@ extension TabStrip {
     scrollTowardEdge(near: convert(sender.draggingLocation, from: nil))
     let arrives = reorder.source != nil && !group.items.contains { $0.id == reorder.id }
     let count = group.items.count + (arrives ? 1 : 0)
-    let slots = makeLayout(availableWidth: rowLayout.availableWidth, tabCount: count)
-    let index = slots.slot(forTabAt: row.convert(sender.draggingLocation, from: nil).x - reorder.grab.x, width: slots.tabWidth, count: count)
+    var displayed = group.items.map(\.id).filter { $0 != reorder.id }
+    displayed.insert(reorder.id, at: min(reorder.index ?? displayed.count, displayed.count))
+    let compactCount = compactCount(in: displayed)
+    let slots = makeLayout(availableWidth: rowLayout.availableWidth, tabCount: count, compactCount: compactCount, selectedIsCompact: displayed.prefix(compactCount).contains { $0 == shownSelection })
+    let width = self.compactCount(in: [reorder.id]) > 0 ? slots.compactWidth : slots.tabWidth
+    let index = slot(slots.slot(forTabAt: row.convert(sender.draggingLocation, from: nil).x - reorder.grab.x, width: width, count: count), forTab: reorder.id, count: count)
 
     if reorder.index != index {
       self.reorder?.index = index

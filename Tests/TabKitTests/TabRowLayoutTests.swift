@@ -78,6 +78,24 @@ import Testing
     #expect(overflowing.documentWidth == 272)
   }
 
+  @Test func aRowWithoutRoomStillFindsATab() {
+    let centered = CenteredTabs(tabWidth: 300, selectedMinimumWidth: 280, crowdedSelectedWidth: 128, center: 0)
+    let empty = TabRowLayout(availableWidth: 0, tabCount: 0, minimumTabWidth: 48, overflowControlWidth: 28, centered: centered)
+    #expect(empty.index(at: 0, count: 0) == 0)
+
+    let icons = TabRowLayout(availableWidth: 120, tabCount: 3, minimumTabWidth: 48, overflowControlWidth: 28, centered: centered, compactCount: 3, compactWidth: 40)
+    #expect(icons.documentWidth == 120)
+    #expect(icons.index(at: 50, count: 3) == 1)
+    #expect(icons.index(at: 130, count: 3) == 2)
+    #expect(icons.slot(forTabAt: 110, width: 40, count: 3) == 2)
+  }
+
+  @Test func anEmptyCenteredRowKeepsTheSelectedTabsRoom() {
+    let empty = TabRowLayout(availableWidth: 1000, tabCount: 0, minimumTabWidth: 48, overflowControlWidth: 28, centered: CenteredTabs(tabWidth: 200, selectedMinimumWidth: 280, crowdedSelectedWidth: 128, center: 500))
+    #expect(empty.viewportWidth == 280)
+    #expect(empty.viewportX == 360)
+  }
+
   @Test func aDraggedTabDropsIntoTheSlotNearestItsCenter() {
     let layout = TabRowLayout(availableWidth: 600, tabCount: 3, minimumTabWidth: 190, overflowControlWidth: 28)
     #expect(layout.slot(forTabAt: 0, width: 200, count: 3) == 0)

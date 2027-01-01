@@ -60,12 +60,17 @@ public struct TabGroup: Equatable {
     }
   }
 
+  /// Keeps pinned tabs ahead of the others, in the order they were in.
+  package var pinnedTabsLead = false { didSet { arrange() } }
+
   public init() {}
 
   public var selected: TabItem? { items.first { $0.id == selection } }
 
   public mutating func open(_ item: TabItem, selecting: Bool = true) {
     if index(of: item.id) == nil { items.append(item) }
+
+    arrange()
 
     if selecting || selection == nil { selection = item.id }
   }
@@ -112,6 +117,7 @@ public struct TabGroup: Equatable {
     guard let index = index(of: id) else { return }
 
     items[index].isPinned = isPinned
+    arrange()
   }
 
   public mutating func setTitle(_ title: String, for id: String) {
@@ -147,6 +153,7 @@ public struct TabGroup: Equatable {
   public mutating func insert(_ item: TabItem, at destination: Int) {
     items.removeAll { $0.id == item.id }
     items.insert(item, at: min(max(0, destination), items.count))
+    arrange()
     selection = item.id
   }
 
@@ -155,6 +162,11 @@ public struct TabGroup: Equatable {
 
     let item = items.remove(at: index)
     items.insert(item, at: min(max(0, destination), items.count))
+    arrange()
+  }
+
+  private mutating func arrange() {
+    if pinnedTabsLead { items = items.filter(\.isPinned) + items.filter { !$0.isPinned } }
   }
 
   public mutating func apply(_ action: TabAction) {

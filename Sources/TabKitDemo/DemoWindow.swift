@@ -1,11 +1,12 @@
 import AppKit
+import SwiftUI
 import TabKit
 
 /// One demo window: a file sidebar beside a tab strip, which sits above the editor or in the toolbar. Tabs dragged out of the app open in a new window.
 final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
   private static var count = 0
 
-  let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 370), styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
+  let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 640), styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
   let strip = TabStrip()
   private let files = DemoFiles()
   private let editor = NSView()
@@ -13,10 +14,20 @@ final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
   private let page = NSTextView.scrollableTextView()
   private var pageTop: NSLayoutConstraint?
   var contentBehindToolbar = true { didSet { updatePageTop() } }
+  let playground: Playground
+  private let inspector: NSSplitViewItem
+  private let reload = TabButton(id: "reload", symbol: "arrow.clockwise", label: String(localized: .tabReload))
   private let onDetach: (TabItem, NSPoint) -> Void
   private let onClose: (DemoWindow) -> Void
 
-  init(onDetach: @escaping (TabItem, NSPoint) -> Void, onClose: @escaping (DemoWindow) -> Void) {
+  init(playground: Playground, onDetach: @escaping (TabItem, NSPoint) -> Void, onClose: @escaping (DemoWindow) -> Void) {
+    let hosting = NSHostingController(rootView: InspectorView(playground: playground, strip: strip))
+    hosting.sizingOptions = []
+    inspector = NSSplitViewItem(inspectorWithViewController: hosting)
+    inspector.minimumThickness = 320
+    inspector.maximumThickness = 380
+    inspector.isCollapsed = true
+    self.playground = playground
     self.onDetach = onDetach
     self.onClose = onClose
     super.init()
@@ -30,10 +41,12 @@ final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     let split = NSSplitViewController()
     split.addSplitViewItem(sidebar)
     split.addSplitViewItem(NSSplitViewItem(viewController: content))
+    split.addSplitViewItem(inspector)
+    split.splitView.autosaveName = "DemoSplit"
 
     window.title = String(localized: .appName)
     window.contentViewController = split
-    window.setContentSize(NSSize(width: 1200, height: 370))
+    window.setContentSize(NSSize(width: 1200, height: 640))
     window.contentMinSize = NSSize(width: 560, height: 224)
     window.isReleasedWhenClosed = false
     window.delegate = self
@@ -56,6 +69,7 @@ final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     ])
 
     placeStripInEditor()
+    playground.attach(strip)
     update { _ in }
 
     // Set last: a saved configuration with the strip in it moves the strip out of the editor.
@@ -75,6 +89,7 @@ final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     strip.blursBehindTrack = false
     strip.titleFont = .systemFont(ofSize: NSFont.smallSystemFontSize)
     strip.centersTabs = false
+    playground.revision += 1
 
     NSLayoutConstraint.activate([
       strip.topAnchor.constraint(equalTo: editor.safeAreaLayoutGuide.topAnchor, constant: 8),
@@ -104,6 +119,9 @@ final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
 
   func update(_ change: (inout TabGroup) -> Void) {
     change(&strip.group)
+
+    for item in strip.group.items where item.buttons.isEmpty { strip.group.setButtons([reload], for: item.id) }
+
     let title = strip.group.selected?.title ?? String(localized: .contentEmpty)
     let text = NSMutableAttributedString(string: title + "\n", attributes: [.font: NSFont.systemFont(ofSize: 19, weight: .medium), .foregroundColor: NSColor.labelColor])
     let lines = (1...200).map(String.init).joined(separator: "\n")
@@ -159,11 +177,11 @@ final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
 
     switch item.action {
     case #selector(closeTab): return tabs.selected?.isPinned != true
-    case #selector(moveTabLeft): return index.map { $0 > 0 } ?? false
-    case #selector(moveTabRight): return index.map { $0 + 1 < tabs.items.count } ?? false
+    case #selector(moveTabLeft): return canMoveSelectedTab(by: -1)
+    case #selector(moveTabRight): return canMoveSelectedTab(by: 1)
     case #selector(showPreviousTab), #selector(showNextTab): return tabs.items.count > 1 && index != nil
     case #selector(openLocation): return strip.editsSelectedTab && index != nil
-    case #selector(toggleSafariStyleTabs):
+    case #selector(toggleAddressField):
       item.state = strip.editsSelectedTab ? .on : .off
       return true
     case #selector(toggleTabsInToolbar):
@@ -178,11 +196,23 @@ final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
     case #selector(chooseToolbarStyle(_:)):
       item.state = window.toolbarStyle.rawValue == item.tag ? .on : .off
       return true
+    case #selector(toggleTabInspector):
+      item.title = String(localized: inspector.isCollapsed ? .menuViewShowInspector : .menuViewHideInspector)
+      return true
+    case #selector(copyTabSettings), #selector(resetTabSettings): return playground.isCustom
     case #selector(togglePin):
       item.title = String(localized: tabs.selected?.isPinned == true ? .menuWindowUnpinTab : .menuWindowPinTab)
       return index != nil
     default: return true
     }
+  }
+
+  /// Where pinned tabs lead, a tab stays among the pinned tabs or after them.
+  private func canMoveSelectedTab(by offset: Int) -> Bool {
+    let tabs = strip.group
+    guard let index = tabs.items.firstIndex(where: { $0.id == tabs.selection }), tabs.items.indices.contains(index + offset) else { return false }
+
+    return !tabs.pinnedTabsLead || tabs.items[index].isPinned == tabs.items[index + offset].isPinned
   }
 
   private func moveSelectedTab(by offset: Int) {
@@ -199,7 +229,15 @@ final class DemoWindow: NSObject, NSWindowDelegate, NSMenuItemValidation {
 
   @objc func openLocation() { strip.beginEditing() }
 
-  @objc func toggleSafariStyleTabs() { strip.editsSelectedTab.toggle() }
+  @objc func toggleAddressField() {
+    strip.editsSelectedTab.toggle()
+  }
+
+  @objc func toggleTabInspector() { inspector.animator().isCollapsed.toggle() }
+
+  @objc func copyTabSettings() { playground.copySettings(comparedTo: strip) }
+
+  @objc func resetTabSettings() { playground.reset() }
 
   @objc func closeTab() {
     guard strip.group.selection != nil else { return window.performClose(nil) }

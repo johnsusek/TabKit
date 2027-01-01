@@ -3,7 +3,6 @@ import QuartzCore
 
 public final class TabStrip: NSView {
   public static let height: CGFloat = 30
-  static let trackVerticalInset: CGFloat = 1
   static let buttonWidth: CGFloat = 28
 
   public var onAction: (TabAction) -> Void = { _ in }
@@ -28,8 +27,8 @@ public final class TabStrip: NSView {
   /// Whether a tab dragged off the strip floats free, to drop on another strip or outside the app's windows. When false, a dragged
   /// tab only slides along its own row.
   public var allowsTearOff = true
-  /// Draws the tabs like Safari's, and clicking a selected tab that has a `fieldText` covers the strip with a field holding it,
-  /// like a browser's address field. Return reports `.submit`.
+  /// Clicking a selected tab that has a `fieldText` covers the tab with a field holding it, like a browser's address field. Return
+  /// reports `.submit`.
   public var editsSelectedTab = false {
     didSet {
       if !editsSelectedTab { endEditing() }
@@ -55,8 +54,8 @@ public final class TabStrip: NSView {
   public weak var centeringView: NSView? { didSet { needsLayout = true } }
   /// With `centersTabs`, the selected tab is at least this wide while the strip has room, like Safari's address field.
   public var selectedTabMinimumWidth: CGFloat = 280 { didSet { needsLayout = true } }
-  /// Never less than the room the close button and one tab button need. Centered tabs ignore it and shrink to their icons, like Safari's.
-  public var minimumTabWidth: CGFloat = 190 {
+  /// Never less than the room the close button, the pin and one tab button need. Centered tabs ignore it and have a minimum of their own.
+  public var minimumTabWidth: CGFloat = 150 {
     didSet {
       minimumTabWidth = max(TabCell.minimumWidth, minimumTabWidth)
       guard minimumTabWidth != oldValue else { return }
@@ -69,9 +68,32 @@ public final class TabStrip: NSView {
 
   public var group = TabGroup() {
     didSet {
+      group.pinnedTabsLead = resolvedStyle.pinLayout != .inPlace
+
       if group != oldValue { groupChanged(from: oldValue) }
     }
   }
+
+  /// Overrides the default style; nil goes back to it.
+  package var style: TabStyle? {
+    didSet {
+      guard style != oldValue else { return }
+
+      group.pinnedTabsLead = resolvedStyle.pinLayout != .inPlace
+
+      // A tab the style turns into an icon has no room for the field.
+      if let editingID, compactCount(in: [editingID]) > 0 { endEditing() }
+
+      heldLayout = nil
+      revealsSelection = true
+      invalidateIntrinsicContentSize()
+      needsLayout = true
+
+      for cell in cells.values { cell.updateAppearance() }
+    }
+  }
+
+  package var resolvedStyle: TabStyle { style ?? TabStyle() }
 
   let scroll = NSScrollView()
   let row = TabRow()
@@ -135,7 +157,7 @@ public final class TabStrip: NSView {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError() }
 
-  public override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: Self.height) }
+  public override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: resolvedStyle.height) }
 
   // In a toolbar, a press on the strip would otherwise move the window instead of reaching the tab.
   public nonisolated override var mouseDownCanMoveWindow: Bool { false }
@@ -158,7 +180,7 @@ public final class TabStrip: NSView {
     let order = group.items.map(\.id)
     let oldOrder = old.items.map(\.id)
 
-    if let editingID, selectionChanged || !order.contains(editingID) { endEditing() }
+    if let editingID, selectionChanged || !order.contains(editingID) || compactCount(in: [editingID]) > 0 { endEditing() }
 
     for removed in Set(oldOrder).subtracting(order) { cells.removeValue(forKey: removed)?.removeFromSuperview() }
 
@@ -173,6 +195,8 @@ public final class TabStrip: NSView {
     }
 
     if order.count > oldOrder.count { heldLayout = nil }
+    // Pinning can move the selected tab to the front of the row.
+    if group.pinnedTabsLead, !selectionChanged, old.selected?.isPinned != group.selected?.isPinned { revealsSelection = true }
     if order != oldOrder { animatesNextLayout = !oldOrder.isEmpty }
 
     if selectionChanged {
@@ -219,14 +243,20 @@ public final class TabStrip: NSView {
       if let index = reorder.index { displayed.insert(reorder.id, at: min(index, displayed.count)) }
     }
 
-    var layout = heldLayout ?? makeLayout(availableWidth: available, tabCount: tabCount)
-    layout.selectedIndex = displayed.firstIndex { $0 == selection }
+    let compactCount = compactCount(in: displayed)
+
+    // Held widths no longer fit once a tab turns into an icon.
+    if heldLayout?.compactCount != compactCount { heldLayout = nil }
+
+    let selectedIndex = displayed.firstIndex { $0 == selection }
+    var layout = heldLayout ?? makeLayout(availableWidth: available, tabCount: tabCount, compactCount: compactCount, selectedIsCompact: selectedIndex.map { $0 < compactCount } ?? false)
+    layout.selectedIndex = selectedIndex
     rowLayout = layout
 
     if selection == reorder?.id { selection = nil }
 
     scroll.frame = NSRect(x: layout.viewportX, y: 0, width: layout.viewportWidth, height: bounds.height)
-    track.frame = scroll.frame.insetBy(dx: 0, dy: Self.trackVerticalInset)
+    track.frame = scroll.frame.insetBy(dx: 0, dy: resolvedStyle.trackInset)
     track.cornerRadius = track.frame.height / 2
     track.isHidden = group.items.isEmpty || layout.hasLoneTab
     trackBlur.frame = track.frame
@@ -261,7 +291,7 @@ public final class TabStrip: NSView {
 
         // The field sits over the edited tab, in place of its selection glass.
         if id == editingID {
-          let fieldFrame = TabCell.glassFrame(in: frame)
+          let fieldFrame = resolvedStyle.selectionFrame(in: frame)
 
           if animates { field.animator().frame = fieldFrame } else { field.frame = fieldFrame }
         }
@@ -280,7 +310,27 @@ public final class TabStrip: NSView {
     }
   }
 
-  func makeLayout(availableWidth: CGFloat, tabCount: Int) -> TabRowLayout {
+  /// Any tab by id, including one being dragged in from another strip.
+  func item(for id: String) -> TabItem? {
+    group.items.first { $0.id == id } ?? reorder?.source?.group.items.first { $0.id == id }
+  }
+
+  /// How many tabs at the start of the row are pinned and drawn as icons.
+  func compactCount(in displayed: [String]) -> Int {
+    guard resolvedStyle.pinLayout == .leadingCompact else { return 0 }
+
+    return displayed.prefix { item(for: $0)?.isPinned == true }.count
+  }
+
+  /// Keeps a dragged tab among the pinned tabs, or after them, when pinned tabs come first.
+  func slot(_ index: Int, forTab id: String, count: Int) -> Int {
+    guard resolvedStyle.pinLayout != .inPlace, let dragged = item(for: id) else { return index }
+
+    let others = group.items.filter { $0.id != id && $0.isPinned }.count
+    return dragged.isPinned ? min(index, others) : min(max(index, others), max(0, count - 1))
+  }
+
+  func makeLayout(availableWidth: CGFloat, tabCount: Int, compactCount: Int = 0, selectedIsCompact: Bool = false) -> TabRowLayout {
     var centered: CenteredTabs?
 
     if centersTabs, let window {
@@ -289,13 +339,14 @@ public final class TabStrip: NSView {
       if let centeringView, centeringView.window === window { reference = centeringView.convert(centeringView.bounds, to: nil) }
 
       // Safari's compact tabs, measured on macOS 27.2: each is a quarter of the window less about 15pt. Short of room, the
-      // selected tab is a third of the window less 149pt, never under 128pt.
+      // selected tab is a third of the window less 149pt, never under 128pt. The style's minimum holds for all of them.
       let center = convert(NSPoint(x: reference.midX, y: 0), from: nil).x
-      let crowdedSelectedWidth = min(selectedTabMinimumWidth, max(128, reference.width / 3 - 149))
-      centered = CenteredTabs(tabWidth: reference.width / 4 - 15.33, selectedMinimumWidth: selectedTabMinimumWidth, crowdedSelectedWidth: crowdedSelectedWidth, center: center)
+      let minimumWidth = resolvedStyle.centeredMinimumWidth
+      let crowdedSelectedWidth = max(minimumWidth, min(selectedTabMinimumWidth, max(128, reference.width / 3 - 149)))
+      centered = CenteredTabs(tabWidth: max(minimumWidth, reference.width / 4 - 15.33), selectedMinimumWidth: selectedTabMinimumWidth, crowdedSelectedWidth: crowdedSelectedWidth, center: center)
     }
 
-    return TabRowLayout(availableWidth: availableWidth, tabCount: tabCount, minimumTabWidth: centered == nil ? minimumTabWidth : TabCell.minimumWidth, overflowControlWidth: Self.buttonWidth, centered: centered)
+    return TabRowLayout(availableWidth: availableWidth, tabCount: tabCount, minimumTabWidth: centered == nil ? minimumTabWidth : resolvedStyle.centeredMinimumWidth, overflowControlWidth: Self.buttonWidth, centered: centered, compactCount: compactCount, compactWidth: resolvedStyle.pinnedCompactWidth, selectedIsCompact: selectedIsCompact)
   }
 
   public override func updateTrackingAreas() {
@@ -341,7 +392,7 @@ public final class TabStrip: NSView {
 
   func requestClose(_ id: String, withPointer: Bool) {
     // Xcode keeps the widths until the pointer leaves, so the next close button lands under it. Centered tabs refit at once.
-    if withPointer && !centersTabs { heldLayout = rowLayout }
+    if withPointer && !centersTabs && rowLayout?.compactCount == 0 { heldLayout = rowLayout }
 
     onAction(.close(id))
   }
